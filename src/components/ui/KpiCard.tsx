@@ -7,13 +7,6 @@ import { cn } from "@/lib/cn";
 
 type Tone = "neutral" | "ok" | "warn" | "info";
 
-const toneBubble: Record<Tone, string> = {
-  neutral: "bg-[var(--bg-surface-2)] text-[var(--text-1)]",
-  ok: "bg-[var(--ok-soft)] text-[var(--ok)]",
-  warn: "bg-[var(--warn-soft)] text-[var(--warn)]",
-  info: "bg-[var(--info-soft)] text-[var(--info)]",
-};
-
 type Props = {
   label: ReactNode;
   icon: ComponentType<AppIconProps>;
@@ -31,9 +24,7 @@ export function KpiCard({ label, icon: Icon, value, suffix, caption, tone = "neu
   return (
     <Card className={cn("flex flex-col gap-2.5 p-3", className)} hoverable>
       <div className="flex items-center gap-2.5">
-        <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--r-xs)]", toneBubble[tone])}>
-          <Icon size={14} weight="duotone" aria-hidden="true" />
-        </span>
+        <Icon size={16} weight="duotone" style={{ color: tone === "ok" ? "var(--ok)" : tone === "warn" ? "var(--warn)" : tone === "info" ? "var(--info)" : "var(--text-1)" }} aria-hidden="true" />
         <span className="flex min-w-0 items-center gap-1 truncate text-[13px] text-[var(--text-2)]">{label}</span>
       </div>
       <div className="flex items-end justify-between gap-3">
