@@ -5,6 +5,8 @@ import {
   Bell,
   Bot,
   ChevronsUpDown,
+  ChevronsLeft,
+  ChevronsRight,
   Home,
   Inbox,
   LayoutGrid,
@@ -36,6 +38,7 @@ import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
+import { Donut } from "@/components/charts/ChartKit";
 
 type NavItem = {
   label: string;
@@ -74,6 +77,24 @@ export function AppShell() {
   const { signOut } = useAuthActions();
   const { theme, setTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("parley.sidebarCollapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSidebar = () => {
+    setSidebarCollapsed((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem("parley.sidebarCollapsed", next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const [paletteQuery, setPaletteQuery] = useState("");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -194,31 +215,43 @@ export function AppShell() {
       <ConnectionBanner />
       <div className="flex flex-1">
         {/* Desktop sidebar */}
-        <aside className="hidden w-[252px] shrink-0 flex-col gap-3 bg-[var(--bg-sidebar)] px-3 pb-4 pt-3 md:flex">
+        <aside className={cn("hidden shrink-0 flex-col gap-3 bg-[var(--bg-sidebar)] px-3 pb-4 pt-3 md:flex", sidebarCollapsed ? "w-[72px]" : "w-[252px]", "h-screen sticky top-0 overflow-y-auto")}>
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="flex cursor-pointer items-center justify-center rounded-[var(--r-sm)] border-0 bg-transparent p-2 text-[var(--text-3)] hover:bg-[var(--bg-surface-2)]"
+          >
+            {sidebarCollapsed ? <ChevronsRight size={18} aria-hidden="true" /> : <ChevronsLeft size={18} aria-hidden="true" />}
+          </button>
           <div className="relative">
             <button
               type="button"
               onClick={() => setSwitcherOpen((v) => !v)}
               aria-expanded={switcherOpen}
               aria-label="Switch workspace"
-              className="flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--r-md)] border-0 bg-[var(--bg-surface)] px-3 py-2.5 text-left shadow-[var(--sh-1)]"
+              className={cn("flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--r-md)] border-0 bg-[var(--bg-surface)] px-3 py-2.5 text-left shadow-[var(--sh-1)]", sidebarCollapsed && "justify-center px-2")}
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-xs)] bg-[var(--ink)] text-[12px] font-semibold text-[var(--ink-text)]">
                 {current ? initials(current.workspace.name) : "P"}
               </span>
-              <span className="min-w-0 flex-1">
-                {current ? (
-                  <>
-                    <span className="block truncate text-[14px] font-semibold leading-5">{current.workspace.name}</span>
-                    <span className="block truncate text-[12px] leading-4 text-[var(--text-3)]">
-                      {current.role === "owner" ? "Owner" : current.role}
-                    </span>
-                  </>
-                ) : (
-                  <Skeleton className="h-8 w-full" />
-                )}
-              </span>
-              <ChevronsUpDown size={16} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
+              {!sidebarCollapsed && (
+                <>
+                  <span className="min-w-0 flex-1">
+                    {current ? (
+                      <>
+                        <span className="block truncate text-[14px] font-semibold leading-5">{current.workspace.name}</span>
+                        <span className="block truncate text-[12px] leading-4 text-[var(--text-3)]">
+                          {current.role === "owner" ? "Owner" : current.role}
+                        </span>
+                      </>
+                    ) : (
+                      <Skeleton className="h-8 w-full" />
+                    )}
+                  </span>
+                  <ChevronsUpDown size={16} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
+                </>
+              )}
             </button>
             {switcherOpen && (
               <div
@@ -261,20 +294,26 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface)] px-3 py-2 text-left text-[14px] text-[var(--text-3)] shadow-[var(--sh-btn)] transition-shadow hover:shadow-[var(--sh-1)]"
+            className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface)] px-3 py-2 text-left text-[14px] text-[var(--text-3)] shadow-[var(--sh-btn)] transition-shadow hover:shadow-[var(--sh-1)]", sidebarCollapsed && "justify-center px-2")}
           >
             <Search size={17} strokeWidth={1.5} aria-hidden="true" />
-            <span className="flex-1">Search</span>
-            <kbd className="rounded-[var(--r-xs)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[11px] text-[var(--text-3)]">⌘K</kbd>
+            {!sidebarCollapsed && (
+              <>
+                <span className="flex-1">Search</span>
+                <kbd className="rounded-[var(--r-xs)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[11px] text-[var(--text-3)]">⌘K</kbd>
+              </>
+            )}
           </button>
 
           <nav aria-label="Primary" className="flex flex-col gap-3">
             <Stagger className="flex flex-col gap-3" gap={0.04}>
               {NAV_GROUPS.map((group) => (
                 <div key={group.label} className="flex flex-col gap-0.5">
-                  <Reveal>
-                    <span className="block px-3 pb-1 pt-1 text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">{group.label}</span>
-                  </Reveal>
+                  {!sidebarCollapsed && (
+                    <Reveal>
+                      <span className="block px-3 pb-1 pt-1 text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">{group.label}</span>
+                    </Reveal>
+                  )}
                   {group.items.map((item) => (
                     <Reveal key={item.label}>
                       <SidebarRow
@@ -286,6 +325,7 @@ export function AppShell() {
                               ? location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)
                               : false
                         }
+                        collapsed={sidebarCollapsed}
                         badge={item.label === "Inbox" ? inboxCount ?? 0 : item.label === "Unanswered" ? unansweredCount ?? 0 : 0}
                         onNavigate={(to) => navigate(to)}
                       />
@@ -299,18 +339,20 @@ export function AppShell() {
           <div className="mx-2" />
 
           <div className="flex flex-col gap-0.5">
-            <div className="flex items-center justify-between px-3 py-1.5">
-              <span className="text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">Bots</span>
-              <button
-                type="button"
-                disabled
-                aria-label="New bot"
-                className="cursor-not-allowed rounded-[var(--r-xs)] border-0 bg-transparent p-1 text-[var(--text-3)]"
-              >
-                <Bot size={16} strokeWidth={1.5} aria-hidden="true" />
-              </button>
-            </div>
-            {(bots ?? []).length === 0 ? (
+            {!sidebarCollapsed && (
+              <div className="flex items-center justify-between px-3 py-1.5">
+                <span className="text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">Bots</span>
+                <button
+                  type="button"
+                  disabled
+                  aria-label="New bot"
+                  className="cursor-not-allowed rounded-[var(--r-xs)] border-0 bg-transparent p-1 text-[var(--text-3)]"
+                >
+                  <Bot size={16} strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            {(bots ?? []).length === 0 && !sidebarCollapsed ? (
               <p className="px-3 pb-2 text-[13px] leading-5 text-[var(--text-3)]">
                 No bots yet.{" "}
                 <Link to="/onboarding" className="text-[var(--accent)] underline underline-offset-2">
@@ -332,9 +374,9 @@ export function AppShell() {
                       )}
                     >
                       <Bot size={16} strokeWidth={1.5} aria-hidden="true" />
-                      <span className="truncate">{bot.name}</span>
+                      {!sidebarCollapsed && <span className="truncate">{bot.name}</span>}
                     </Link>
-                    {isActiveBot && (
+                    {isActiveBot && !sidebarCollapsed && (
                       <div className="ml-4 flex flex-col gap-0.5 pl-2">
                         <Link to={`/app/bots/${bot._id}/knowledge`} className={cn("flex items-center gap-2 rounded-[var(--r-xs)] px-2 py-1.5 text-[13px] hover:bg-[var(--bg-surface-2)]", location.pathname.startsWith(`/app/bots/${bot._id}/knowledge`) ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]" : "text-[var(--text-2)]")}>
                           <BookOpen size={15} aria-hidden="true" />                          Knowledge
@@ -375,12 +417,10 @@ export function AppShell() {
 
           <div className="flex-1" />
 
-          {!usageDismissed && usage && (
+          {!usageDismissed && usage && !sidebarCollapsed && (
             <div className="mx-1 rounded-[var(--r-md)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--sh-1)]">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-[13px] font-semibold leading-5">
-                  {usage.conversations} of {usage.limits?.conversations ?? "—"} conversations used
-                </p>
+                <p className="text-[13px] font-semibold leading-5">Usage</p>
                 <button
                   type="button"
                   onClick={dismissUsage}
@@ -390,20 +430,29 @@ export function AppShell() {
                   <X size={14} aria-hidden="true" />
                 </button>
               </div>
-              <div className="hatch mt-2 h-1.5 w-full overflow-hidden rounded-full">
-                <div
-                  className="h-full rounded-full bg-[var(--ink)] transition-[width] duration-500"
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      usage.limits?.conversations ? (usage.conversations / usage.limits.conversations) * 100 : 0,
-                    )}%`,
-                  }}
-                />
+              <div className="mt-2 flex items-center gap-3">
+                {usage.limits?.conversations ? (
+                  <Donut
+                    size={72}
+                    segments={[
+                      { name: "Used", value: usage.conversations, fill: "var(--ink)" },
+                      { name: "Remaining", value: Math.max(0, (usage.limits?.conversations ?? 0) - usage.conversations), fill: "hatch" },
+                    ]}
+                  >
+                    <span className="tabular text-[14px] font-medium leading-4">{usage.conversations}</span>
+                  </Donut>
+                ) : (
+                  <span className="tabular text-[22px] font-light">{usage.conversations}</span>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12px] leading-4 text-[var(--text-2)]">
+                    {usage.conversations} of {usage.limits?.conversations ?? "—"} conversations
+                  </p>
+                  <p className="mt-1 text-[11px] leading-4 text-[var(--text-3)]">
+                    {usage.planName} plan · resets each month
+                  </p>
+                </div>
               </div>
-              <p className="mt-2 text-[12px] leading-4 text-[var(--text-3)]">
-                {usage.planName} plan · resets each month
-              </p>
             </div>
           )}
 
@@ -411,10 +460,10 @@ export function AppShell() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-transparent px-3 py-2 text-left text-[14px] text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]"
+              className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-transparent px-3 py-2 text-left text-[14px] text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]", sidebarCollapsed && "justify-center px-2")}
             >
               <LogOut size={18} strokeWidth={1.5} aria-hidden="true" />
-              Sign out
+              {!sidebarCollapsed && "Sign out"}
             </button>
           </div>
         </aside>
@@ -429,16 +478,6 @@ export function AppShell() {
               <span className="truncate text-[var(--text-2)]">{pageLabel}</span>
             </div>
             <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(true)}
-                aria-label="Open command palette"
-                className="mr-1 hidden cursor-pointer items-center gap-2 rounded-full border-0 bg-[var(--bg-surface)] py-1.5 pl-3 pr-2 text-[13px] text-[var(--text-3)] shadow-[var(--sh-btn)] transition-shadow hover:shadow-[var(--sh-1)] md:flex"
-              >
-                <Search size={15} aria-hidden="true" />
-                Search
-                <kbd className="rounded-full bg-[var(--bg-surface-2)] px-1.5 py-0.5 font-[inherit] text-[11px] text-[var(--text-3)]">⌘K</kbd>
-              </button>
               <button
                 type="button"
                 onClick={() => setNotificationsOpen((v) => !v)}
@@ -463,9 +502,6 @@ export function AppShell() {
                   <Sun size={18} strokeWidth={1.5} aria-hidden="true" />
                 )}
               </button>
-              <span className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[12px] font-semibold text-[var(--text-2)]">
-                {initials(me?.name)}
-              </span>
             </div>
           </header>
 
@@ -733,27 +769,34 @@ function SidebarRow({
   item,
   active,
   badge = 0,
+  collapsed = false,
   onNavigate,
 }: {
   item: NavItem;
   active: boolean;
   badge?: number;
+  collapsed?: boolean;
   onNavigate: (to: string) => void;
 }) {
   const Icon = item.icon;
   const content = (
     <>
       <Icon size={18} weight={active ? "duotone" : "light"} aria-hidden="true" />
-      <span className="flex-1 truncate">{item.label}</span>
-      {badge > 0 && (
+      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+      {!collapsed && badge > 0 && (
         <span className="tabular rounded-full bg-[var(--accent-soft)] px-1.5 text-[11px] font-medium text-[var(--accent)]">
           {badge}
         </span>
       )}
+      {collapsed && badge > 0 && (
+        <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+      )}
     </>
   );
-  const base =
-    "relative flex w-full items-center gap-2.5 rounded-[var(--r-sm)] px-3 py-2 text-left text-[14px]";
+  const base = cn(
+    "relative flex w-full items-center gap-2.5 rounded-[var(--r-sm)] px-3 py-2 text-left text-[14px]",
+    collapsed && "justify-center px-2",
+  );
   if (!item.ready || !item.to) {
     return (
       <span

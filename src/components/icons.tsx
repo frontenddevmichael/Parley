@@ -14,6 +14,8 @@ import {
   ChartLine as ChartLineIcon,
   Check as CheckIcon,
   ChevronsUpDown as ChevronsUpDownIcon,
+  ChevronsLeft as ChevronsLeftIcon,
+  ChevronsRight as ChevronsRightIcon,
   Circle as CircleIcon,
   Close as CloseIcon,
   Copy as CopyIcon,
@@ -83,6 +85,8 @@ export const Bell = wrap(BellIcon, "Bell");
 export const Bot = wrap(BotIcon, "Bot");
 export const Check = wrap(CheckIcon, "Check");
 export const ChevronsUpDown = wrap(ChevronsUpDownIcon, "ChevronsUpDown");
+export const ChevronsLeft = wrap(ChevronsLeftIcon, "ChevronsLeft");
+export const ChevronsRight = wrap(ChevronsRightIcon, "ChevronsRight");
 export const Circle = wrap(CircleIcon, "Circle");
 export const Copy = wrap(CopyIcon, "Copy");
 export const ExternalLink = wrap(ExternalLinkIcon, "ExternalLink");
