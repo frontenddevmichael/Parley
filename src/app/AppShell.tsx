@@ -849,7 +849,9 @@ function SidebarRow({
         base,
         "cursor-pointer border-0",
         active
-          ? "bg-[var(--ink)] font-medium text-[var(--ink-text)]"
+          ? collapsed
+            ? "bg-[var(--ink)] font-medium text-[var(--ink-text)]"
+            : "bg-[var(--bg-surface)] font-medium text-[var(--text-1)]"
           : "bg-transparent text-[var(--text-2)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]",
       )}
     >
