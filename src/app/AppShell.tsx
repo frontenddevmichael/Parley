@@ -84,6 +84,21 @@ export function AppShell() {
       return false;
     }
   });
+  const [labelsVisible, setLabelsVisible] = useState(() => {
+    try {
+      return localStorage.getItem("parley.sidebarCollapsed") !== "1";
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    if (sidebarCollapsed) {
+      setLabelsVisible(false);
+    } else {
+      const timer = window.setTimeout(() => setLabelsVisible(true), 160);
+      return () => window.clearTimeout(timer);
+    }
+  }, [sidebarCollapsed]);
   const toggleSidebar = () => {
     setSidebarCollapsed((v) => {
       const next = !v;
@@ -215,7 +230,7 @@ export function AppShell() {
       <ConnectionBanner />
       <div className="flex flex-1">
         {/* Desktop sidebar */}
-        <aside className={cn("hidden shrink-0 flex-col gap-4 bg-[var(--bg-sidebar)] px-3 pb-4 pt-3 md:flex no-scrollbar", sidebarCollapsed ? "w-[72px]" : "w-[252px]", "h-screen sticky top-0 overflow-y-auto")}>
+        <aside className={cn("hidden shrink-0 flex-col gap-4 bg-[var(--bg-sidebar)] px-3 pb-4 pt-3 md:flex no-scrollbar transition-[width] duration-300 ease-[var(--ease)] overflow-x-hidden", sidebarCollapsed ? "w-[72px]" : "w-[252px]", "h-screen sticky top-0 overflow-y-auto")}>
           <button
             type="button"
             onClick={toggleSidebar}
@@ -236,7 +251,7 @@ export function AppShell() {
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-xs)] bg-[var(--ink)] text-[12px] font-semibold text-[var(--ink-text)]">
                 {current ? initials(current.workspace.name) : "P"}
               </span>
-              {!sidebarCollapsed && (
+              {labelsVisible && (
                 <>
                   <span className="min-w-0 flex-1">
                     {current ? (
@@ -300,7 +315,7 @@ export function AppShell() {
             className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface)] px-3 py-2.5 text-left text-[14px] text-[var(--text-3)]", sidebarCollapsed && "justify-center px-2")}
           >
             <Search size={17} strokeWidth={1.5} aria-hidden="true" />
-            {!sidebarCollapsed && (
+            {labelsVisible && (
               <>
                 <span className="flex-1">Search</span>
                 <kbd className="rounded-[var(--r-xs)] bg-[var(--bg-surface-2)] px-1.5 py-0.5 text-[11px] text-[var(--text-3)]">⌘K</kbd>
@@ -312,7 +327,7 @@ export function AppShell() {
             <Stagger className="flex flex-col gap-4" gap={0.04}>
               {NAV_GROUPS.map((group) => (
                 <div key={group.label} className="flex flex-col gap-1">
-                  {!sidebarCollapsed && (
+                  {labelsVisible && (
                     <Reveal>
                       <span className="block px-3 pb-1 pt-1 text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">{group.label}</span>
                     </Reveal>
@@ -342,7 +357,7 @@ export function AppShell() {
           <div className="mx-2" />
 
           <div className="flex flex-col gap-1">
-            {!sidebarCollapsed && (
+            {labelsVisible && (
               <div className="flex items-center justify-between px-3 py-1.5">
                 <span className="text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">Bots</span>
                 <button
@@ -355,7 +370,7 @@ export function AppShell() {
                 </button>
               </div>
             )}
-            {(bots ?? []).length === 0 && !sidebarCollapsed ? (
+            {(bots ?? []).length === 0 && labelsVisible ? (
               <p className="px-3 pb-2 text-[13px] leading-5 text-[var(--text-3)]">
                 No bots yet.{" "}
                 <Link to="/onboarding" className="text-[var(--accent)] underline underline-offset-2">
@@ -378,9 +393,9 @@ export function AppShell() {
                       )}
                     >
                       <Bot size={16} strokeWidth={1.5} aria-hidden="true" />
-                      {!sidebarCollapsed && <span className="truncate">{bot.name}</span>}
+                      {labelsVisible && <span className="truncate">{bot.name}</span>}
                     </Link>
-                    {isActiveBot && !sidebarCollapsed && (
+                    {isActiveBot && labelsVisible && (
                       <div className="ml-4 flex flex-col gap-1 pl-2">
                         <Link to={`/app/bots/${bot._id}/knowledge`} className={cn("flex items-center gap-2 rounded-[var(--r-xs)] px-2 py-1.5 text-[13px] hover:bg-[var(--bg-surface-2)]", location.pathname.startsWith(`/app/bots/${bot._id}/knowledge`) ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]" : "text-[var(--text-2)]")}>
                           <BookOpen size={15} aria-hidden="true" />                          Knowledge
@@ -422,7 +437,7 @@ export function AppShell() {
           <div className="flex-1" />
 
           {!usageDismissed && usage && (
-            sidebarCollapsed ? (
+            !labelsVisible ? (
               <div className="flex justify-center" title={`${usage.conversations} of ${usage.limits?.conversations ?? "—"} conversations`}><div className="relative">
                 {usage.limits?.conversations ? (
                   <Donut
@@ -495,7 +510,7 @@ export function AppShell() {
               className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-transparent px-3 py-2.5 text-left text-[14px] text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]", sidebarCollapsed && "justify-center px-2")}
             >
               <LogOut size={18} strokeWidth={1.5} aria-hidden="true" />
-              {!sidebarCollapsed && "Sign out"}
+              {labelsVisible && "Sign out"}
             </button>
           </div>
         </aside>
