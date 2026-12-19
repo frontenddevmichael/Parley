@@ -32,58 +32,6 @@ const GROUP_META: Record<Group, { label: string; tint: string }> = {
 
 const GROUPS: Group[] = ["website", "documents", "interview", "learned", "conflicts"];
 
-function FolderIllustration({ tint, variant }: { tint: string; variant: Group }) {
-  return (
-    <svg width="96" height="72" viewBox="0 0 96 72" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id={`fold-${variant}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={tint} stopOpacity="0.28" />
-          <stop offset="100%" stopColor={tint} stopOpacity="0.1" />
-        </linearGradient>
-      </defs>
-      <rect x="8" y="18" width="80" height="48" rx="12" fill={`url(#fold-${variant})`} />
-      <rect x="8" y="18" width="80" height="30" rx="12" fill={tint} fillOpacity="0.16" />
-      {variant === "website" && (
-        <>
-          <rect x="20" y="10" width="56" height="34" rx="7" fill="var(--bg-surface)" stroke={tint} strokeOpacity="0.4" />
-          <line x1="20" y1="19" x2="76" y2="19" stroke={tint} strokeOpacity="0.45" />
-          <line x1="28" y1="27" x2="56" y2="27" stroke={tint} strokeOpacity="0.35" />
-          <line x1="28" y1="33" x2="48" y2="33" stroke={tint} strokeOpacity="0.35" />
-        </>
-      )}
-      {variant === "documents" && (
-        <>
-          <rect x="28" y="8" width="40" height="34" rx="6" fill="var(--bg-surface)" stroke={tint} strokeOpacity="0.4" />
-          <line x1="36" y1="18" x2="60" y2="18" stroke={tint} strokeOpacity="0.4" />
-          <line x1="36" y1="24" x2="60" y2="24" stroke={tint} strokeOpacity="0.4" />
-          <line x1="36" y1="30" x2="52" y2="30" stroke={tint} strokeOpacity="0.4" />
-        </>
-      )}
-      {variant === "interview" && (
-        <>
-          <rect x="24" y="8" width="48" height="28" rx="10" fill="var(--bg-surface)" stroke={tint} strokeOpacity="0.4" />
-          <path d="M36 36 L36 44 L46 36 Z" fill={tint} fillOpacity="0.4" />
-          <circle cx="38" cy="22" r="2" fill={tint} fillOpacity="0.6" />
-          <circle cx="48" cy="22" r="2" fill={tint} fillOpacity="0.6" />
-          <circle cx="58" cy="22" r="2" fill={tint} fillOpacity="0.6" />
-        </>
-      )}
-      {variant === "learned" && (
-        <>
-          <path d="M48 8 L51 18 L61 21 L51 24 L48 34 L45 24 L35 21 L45 18 Z" fill={tint} fillOpacity="0.45" />
-        </>
-      )}
-      {variant === "conflicts" && (
-        <>
-          <rect x="26" y="8" width="44" height="30" rx="8" fill="var(--bg-surface)" stroke={tint} strokeOpacity="0.5" />
-          <path d="M40 18 L48 26 L56 18" stroke={tint} strokeOpacity="0.6" strokeWidth="2" strokeLinecap="round" />
-          <circle cx="48" cy="30" r="2" fill={tint} fillOpacity="0.6" />
-        </>
-      )}
-    </svg>
-  );
-}
-
 export function Knowledge() {
   const { botId, group, factId } = useParams();
   const navigate = useNavigate();
@@ -206,7 +154,9 @@ function KnowledgeHome({
               to={`/app/bots/${botId}/knowledge/g/${g}`}
               className="group flex flex-col items-center gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 text-center shadow-[var(--sh-1)] transition-transform hover:-translate-y-0.5 hover:shadow-[var(--sh-2)]"
             >
-              <FolderIllustration tint={GROUP_META[g].tint} variant={g} />
+              <span className="flex h-16 w-16 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)]">
+                <Folder size={32} strokeWidth={1.5} style={{ color: GROUP_META[g].tint }} aria-hidden="true" />
+              </span>
               <span className="text-[15px] font-semibold">{GROUP_META[g].label}</span>
               <span className="text-[12px] text-[var(--text-2)]">
                 {g === "conflicts" ? `${count} open` : `${count} facts · ${overview.sourceCounts[g]} sources`}
