@@ -11,6 +11,8 @@ import {
   X,
 } from "@/components/icons";
 import { FolderSimple } from "@phosphor-icons/react";
+import Folder from "@/components/decor/Folder";
+import { useTheme } from "@/lib/theme";
 import { api } from "../../../convex/_generated/api";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -117,6 +119,8 @@ function KnowledgeHome({
   botId: string;
   overview: NonNullable<ReturnType<typeof useQuery<typeof api.knowledge.overview>>>;
 }) {
+  const navigate = useNavigate();
+  const { resolved } = useTheme();
   const statusChip = (group: Group) => {
     if (group === "conflicts") return overview.counts.conflicts > 0 ? `${overview.counts.conflicts} open` : "None open";
     if (group === "website" && overview.failedSources > 0) return `${overview.failedSources} failed`;
@@ -149,18 +153,33 @@ function KnowledgeHome({
         {GROUPS.map((g) => {
           const count = g === "conflicts" ? overview.counts.conflicts : overview.counts[g];
           return (
-            <Link
+            <div
               key={g}
-              to={`/app/bots/${botId}/knowledge/g/${g}`}
-              className="group flex flex-col items-center gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 text-center shadow-[var(--sh-1)] transition-transform hover:-translate-y-0.5 hover:shadow-[var(--sh-2)]"
+              role="button"
+              tabIndex={0}
+              onClick={() => navigate(`/app/bots/${botId}/knowledge/g/${g}`)}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") navigate(`/app/bots/${botId}/knowledge/g/${g}`); }}
+              className="group flex cursor-pointer flex-col items-center gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 text-center shadow-[var(--sh-1)] transition-transform hover:-translate-y-0.5 hover:shadow-[var(--sh-2)]"
             >
-              <FolderSimple size={44} weight="duotone" color={GROUP_META[g].tint} aria-hidden="true" />
+              <Folder
+                color={GROUP_META[g].tint}
+                label={GROUP_META[g].label}
+                size={0.55}
+                mode="flap"
+                variant="solid"
+                theme={resolved === "dark" ? "dark" : "light"}
+                openOn="hover"
+                draggable={false}
+                zoomOnClick={false}
+                intro={false}
+                items={[{ title: g === "conflicts" ? `${count} open` : `${count} facts` }]}
+              />
               <span className="text-[15px] font-semibold">{GROUP_META[g].label}</span>
               <span className="text-[12px] text-[var(--text-2)]">
                 {g === "conflicts" ? `${count} open` : `${count} facts · ${overview.sourceCounts[g]} sources`}
               </span>
               <Chip tone={g === "conflicts" && count > 0 ? "warn" : "neutral"}>{statusChip(g)}</Chip>
-            </Link>
+            </div>
           );
         })}
       </div>
