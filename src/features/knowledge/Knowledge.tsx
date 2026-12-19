@@ -5,13 +5,13 @@ import {
   ArrowLeft,
   Check,
   ExternalLink,
+  Folder,
   RefreshCw,
   Search,
   Trash2,
   X,
 } from "@/components/icons";
-import { FolderSimple } from "@phosphor-icons/react";
-import Folder from "@/components/decor/Folder";
+import FolderBits from "@/components/decor/Folder";
 import { useTheme } from "@/lib/theme";
 import { api } from "../../../convex/_generated/api";
 import { Card } from "@/components/ui/Card";
@@ -69,7 +69,7 @@ export function Knowledge() {
               !activeGroup ? "bg-[var(--bg-surface)] font-medium shadow-[var(--sh-1)]" : "text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]",
             )}
           >
-            <FolderSimple size={16} weight="duotone" aria-hidden="true" /> All folders
+                          <Folder size={16} aria-hidden="true" /> All folders
           </Link>
           {GROUPS.map((g) => {
             const count = g === "conflicts" ? overview.counts.conflicts : overview.counts[g];
@@ -161,7 +161,7 @@ function KnowledgeHome({
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") navigate(`/app/bots/${botId}/knowledge/g/${g}`); }}
               className="group flex cursor-pointer flex-col items-center gap-2 rounded-[var(--r-lg)] p-4 text-center transition-transform hover:-translate-y-0.5"
             >
-              <Folder
+              <FolderBits
                 color={GROUP_META[g].tint}
                 label={GROUP_META[g].label}
                 size={0.55}

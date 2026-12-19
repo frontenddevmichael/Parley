@@ -53,3 +53,6 @@ One or two lines per non-trivial choice: decision, then reason.
 - **Decorative UI: Aceternity components vendored** into `src/components/decor/` (copy-paste, no npm package). Reason: owner wants a UI library for visuals instead of hand-drawn elements. Curated to monochrome-safe pieces only; no gradients or glass on content surfaces.
 - **Folder tiles no longer use the 5 spec-defined inline SVG illustrations.** Reason: owner asked to replace them with a library's folder/illustration set. Folder tiles now use Hugeicons folder icons with source-group tinted backgrounds.
 - **Compact density tokens added** (smaller card padding, tighter grid gaps, smaller icon bubbles) for the "smaller cards, rich but not exhausting" direction.
+
+- **Icon style changed to clay** (`@withicons/react/clay`). Owner prefers clay over skeuo and soft3d.
+- **Box shadows removed** from app UI by setting `--sh-1`, `--sh-2`, `--sh-btn`, `--sh-ink`, `--sh-inset`, `--sh-header` to `none` in `src/styles/tokens.css` (both themes). Focus ring (`--sh-focus`) retained.
