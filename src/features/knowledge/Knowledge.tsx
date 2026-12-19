@@ -154,9 +154,7 @@ function KnowledgeHome({
               to={`/app/bots/${botId}/knowledge/g/${g}`}
               className="group flex flex-col items-center gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 text-center shadow-[var(--sh-1)] transition-transform hover:-translate-y-0.5 hover:shadow-[var(--sh-2)]"
             >
-              <span className="flex h-16 w-16 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)]">
-                <Folder size={32} strokeWidth={1.5} style={{ color: GROUP_META[g].tint }} aria-hidden="true" />
-              </span>
+              <Folder size={40} strokeWidth={1.5} style={{ color: GROUP_META[g].tint }} aria-hidden="true" />
               <span className="text-[15px] font-semibold">{GROUP_META[g].label}</span>
               <span className="text-[12px] text-[var(--text-2)]">
                 {g === "conflicts" ? `${count} open` : `${count} facts · ${overview.sourceCounts[g]} sources`}
