@@ -56,3 +56,5 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to clay** (`@withicons/react/clay`). Owner prefers clay over skeuo and soft3d.
 - **Box shadows removed** from app UI by setting `--sh-1`, `--sh-2`, `--sh-btn`, `--sh-ink`, `--sh-inset`, `--sh-header` to `none` in `src/styles/tokens.css` (both themes). Focus ring (`--sh-focus`) retained.
+
+- **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.

@@ -57,7 +57,7 @@ import {
   Zap as ZapIcon,
   Clock as ClockIcon,
   Gauge as GaugeIcon,
-} from "@withicons/react/clay";
+} from "@withicons/react/solid";
 
 export type AppIconProps = Omit<ComponentProps<"svg">, "ref"> & {
   size?: number | string;
