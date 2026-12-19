@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { Link } from "react-router-dom";
-import { RotateCcw } from "@/components/icons";
+import { Clock, RotateCcw } from "@/components/icons";
 import { api } from "../../../convex/_generated/api";
 import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
@@ -179,9 +180,7 @@ export function Ledger() {
       </Card>
 
       {grouped.length === 0 ? (
-        <Card>
-          <p className="text-[14px] text-[var(--text-3)]">No activity matches these filters yet.</p>
-        </Card>
+        <EmptyState icon={Clock} title="No activity yet" help="No activity matches these filters yet." />
       ) : (
         <div className="flex flex-col gap-6">
           {grouped.map((group) => (

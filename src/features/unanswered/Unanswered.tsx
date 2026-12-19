@@ -1,3 +1,4 @@
+import { BlurFade } from "@/components/motion/Reveal";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
@@ -105,7 +106,7 @@ export function Unanswered() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <BlurFade className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Unanswered</h1>
@@ -232,6 +233,6 @@ export function Unanswered() {
           ))}
         </ul>
       )}
-    </div>
+    </BlurFade>
   );
 }

@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
+import { BlurFade } from "@/components/motion/Reveal";
 import { formatRelative } from "@/lib/format";
 import { ArrowLeft, Globe, MessageSquare, Send, X } from "@/components/icons";
 
@@ -87,7 +88,7 @@ export function Inbox() {
   }
 
   return (
-    <div className="flex min-h-0 flex-col gap-4">
+    <BlurFade className="flex min-h-0 flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Inbox</h1>
         <Link to="/app/unanswered" className="text-[13px] text-[var(--accent)] underline underline-offset-2">
@@ -286,7 +287,7 @@ export function Inbox() {
           </div>
         </div>
       )}
-    </div>
+    </BlurFade>
   );
 }
 

@@ -1,18 +1,7 @@
-import { useId } from "react";
 import type { ReactNode } from "react";
-import {
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-} from "recharts";
 import { ResponsiveLine } from "@nivo/line";
 import { ResponsiveBar } from "@nivo/bar";
 import { ResponsivePie } from "@nivo/pie";
-
-/** Recharts renders these ids into <defs>; useId output has colons that break url(#...). */
-function useSvgId(prefix: string) {
-  return `${prefix}${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
-}
 
 export function HatchPattern({ id }: { id: string }) {
   return (
@@ -98,23 +87,34 @@ export function TrendChart({ data, height = 224 }: { data: TrendPoint[]; height?
 
 /** Tiny axis-less area for KPI cards. */
 export function Spark({ data, dataKey, color = "var(--ink)", height = 40 }: { data: object[]; dataKey: string; color?: string; height?: number }) {
-  const gid = useSvgId("s");
+  const series = [{ id: dataKey, data: (data as Record<string, number>[]).map((d, i) => ({ x: i, y: Number(d[dataKey]) })) }];
   return (
     <div style={{ height }} className="w-full" aria-hidden="true">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
-          <defs>
-            <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={color} stopOpacity={0.22} />
-              <stop offset="100%" stopColor={color} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <Area type="monotone" dataKey={dataKey} stroke={color} strokeWidth={1.25} fill={`url(#${gid})`} dot={false} isAnimationActive />
-        </AreaChart>
-      </ResponsiveContainer>
+      <ResponsiveLine
+        data={series}
+        xScale={{ type: "linear" }}
+        yScale={{ type: "linear", min: "auto", max: "auto" }}
+        margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+        enableGridX={false}
+        enableGridY={false}
+        axisTop={null}
+        axisRight={null}
+        axisBottom={null}
+        axisLeft={null}
+        colors={[color]}
+        lineWidth={1.25}
+        enablePoints={false}
+        enableArea
+        areaOpacity={0.22}
+        areaBaselineValue={0}
+        useMesh={false}
+        animate
+        motionConfig="gentle"
+      />
     </div>
   );
 }
+
 
 export type Segment = { name: string; value: number; fill: string };
 

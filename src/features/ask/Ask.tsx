@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
+import { BlurFade } from "@/components/motion/Reveal";
 
 const TOOL_LABELS: Record<string, string> = {
   proposeAddFact: "Add fact",
@@ -106,7 +107,7 @@ export function Ask() {
   const isViewer = current.role === "viewer";
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-180px)] w-full max-w-[720px] flex-col">
+    <BlurFade className="mx-auto flex min-h-[calc(100vh-180px)] w-full max-w-[720px] flex-col">
       <div className="flex items-center gap-2">
         <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
           <Sparkles size={16} strokeWidth={1.75} aria-hidden="true" />
@@ -248,6 +249,6 @@ export function Ask() {
           </Button>
         </form>
       </div>
-    </div>
+    </BlurFade>
   );
 }

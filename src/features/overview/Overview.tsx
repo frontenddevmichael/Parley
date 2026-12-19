@@ -23,6 +23,7 @@ import { Card } from "@/components/ui/Card";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { Segmented } from "@/components/ui/Segmented";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ShimmerBorder } from "@/components/decor/ShimmerBorder";
 import { Donut } from "@/components/charts/ChartKit";
 import { NivoTrendChart } from "@/components/charts/NivoTrend";
 import { Reveal, Stagger } from "@/components/motion/Reveal";
@@ -254,13 +255,15 @@ export function Overview() {
           />
         </Reveal>
         <Reveal>
-          <KpiCard
-            label="Waiting on you"
-            icon={Hourglass}
-            tone={waiting > 0 ? "warn" : "neutral"}
-            value={waiting}
-            caption={waiting > 0 ? "handoffs and open questions" : "all clear"}
-          />
+          <ShimmerBorder>
+            <KpiCard
+              label="Waiting on you"
+              icon={Hourglass}
+              tone={waiting > 0 ? "warn" : "neutral"}
+              value={waiting}
+              caption={waiting > 0 ? "handoffs and open questions" : "all clear"}
+            />
+          </ShimmerBorder>
         </Reveal>
         <Reveal>
           <KpiCard

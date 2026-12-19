@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
+import { BlurFade } from "@/components/motion/Reveal";
 
 type UndoEntry = { factId: string; status: "pending" | "conflict" };
 
@@ -144,7 +145,7 @@ export function ReviewDeck() {
     (current.confidence ?? 0.5) >= 0.9 ? "High" : (current.confidence ?? 0.5) >= 0.6 ? "Medium" : "Low";
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
+    <BlurFade className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
       <header className="flex h-14 items-center justify-between px-4 shadow-[var(--sh-header)] md:px-6">
         <button
           type="button"
@@ -306,6 +307,6 @@ export function ReviewDeck() {
       <p className={cn("pb-4 text-center text-[12px] text-[var(--text-3)]")}>
         Keys: ← reject · → confirm · E edit · Z undo · Esc close
       </p>
-    </div>
+    </BlurFade>
   );
 }

@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
+import { BlurFade } from "@/components/motion/Reveal";
 import { ArrowLeft, Send, RotateCcw } from "@/components/icons";
 
 const PERSONAS = ["price-sensitive", "ready to buy", "support", "browsing"];
@@ -81,7 +82,7 @@ export function Sandbox() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <BlurFade className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
@@ -418,6 +419,6 @@ export function Sandbox() {
           </div>
         </aside>
       </div>
-    </div>
+    </BlurFade>
   );
 }

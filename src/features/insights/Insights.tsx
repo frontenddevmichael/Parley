@@ -11,6 +11,7 @@ import { Segmented } from "@/components/ui/Segmented";
 import { Donut, HoursBars, TrendChart } from "@/components/charts/ChartKit";
 import { Reveal, Stagger } from "@/components/motion/Reveal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { formatNaira, formatNairaCompact } from "@/lib/format";
 
 type RangeDays = 7 | 30 | 90;
@@ -297,9 +298,7 @@ export function Insights() {
               </span>
             </div>
             {fresh ? (
-              <p className="mt-4 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-8 text-center text-[14px] text-[var(--text-3)]">
-                Conversations will appear here once your widget or WhatsApp is live.
-              </p>
+              <EmptyState icon={MessageCircle} title="No conversations yet" help="Conversations will appear here once your widget or WhatsApp is live." className="mt-4" />
             ) : (
               <div className="mt-3">
                 <TrendChart data={chartData} height={240} />

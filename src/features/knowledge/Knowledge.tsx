@@ -159,7 +159,7 @@ function KnowledgeHome({
               tabIndex={0}
               onClick={() => navigate(`/app/bots/${botId}/knowledge/g/${g}`)}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") navigate(`/app/bots/${botId}/knowledge/g/${g}`); }}
-              className="group flex cursor-pointer flex-col items-center gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 text-center shadow-[var(--sh-1)] transition-transform hover:-translate-y-0.5 hover:shadow-[var(--sh-2)]"
+              className="group flex cursor-pointer flex-col items-center gap-2 rounded-[var(--r-lg)] p-4 text-center transition-transform hover:-translate-y-0.5"
             >
               <Folder
                 color={GROUP_META[g].tint}
