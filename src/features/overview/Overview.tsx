@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { Link, useOutletContext } from "react-router-dom";
-import NumberFlow from "@number-flow/react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -24,7 +23,6 @@ import { KpiCard } from "@/components/ui/KpiCard";
 import { Segmented } from "@/components/ui/Segmented";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ShimmerBorder } from "@/components/decor/ShimmerBorder";
-import { Donut } from "@/components/charts/ChartKit";
 import { NivoTrendChart } from "@/components/charts/NivoTrend";
 import { Reveal, Stagger } from "@/components/motion/Reveal";
 import { cn } from "@/lib/cn";
@@ -173,8 +171,6 @@ export function Overview() {
   const fresh = (overview.conversations ?? 0) === 0;
   const chartData = (series ?? []).map((point) => ({ ...point, label: shortDay(point.day) }));
   const rate = overview.resolutionRate;
-  const resolvedCount = rate === null ? 0 : Math.round(overview.conversations * rate);
-  const openCount = Math.max(0, overview.conversations - resolvedCount);
 
   return (
     <Stagger className="flex flex-col gap-5" gap={0.05}>
@@ -240,7 +236,6 @@ export function Overview() {
             icon={ChatsCircle}
             value={overview.conversations}
             caption={`last ${range} days`}
-            spark={fresh ? undefined : { data: chartData, dataKey: "conversations" }}
           />
         </Reveal>
         <Reveal>
@@ -251,7 +246,6 @@ export function Overview() {
             value={rate === null ? "—" : Math.round(rate * 100)}
             suffix={rate === null ? undefined : "%"}
             caption="without a handoff"
-            spark={fresh ? undefined : { data: chartData, dataKey: "resolved" }}
           />
         </Reveal>
         <Reveal>
@@ -281,79 +275,34 @@ export function Overview() {
         </Reveal>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Reveal className="lg:col-span-2">
-          <Card className="h-full p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">Conversations over time</h2>
-              <span className="flex items-center gap-3 text-[12px] text-[var(--text-3)]">
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[var(--ink)]" aria-hidden="true" />
-                  Conversations
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-[var(--ok)]" aria-hidden="true" />
-                  Resolved by Parley
-                </span>
+      <Reveal>
+        <Card className="p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">Conversations over time</h2>
+            <span className="flex items-center gap-3 text-[12px] text-[var(--text-3)]">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[var(--ink)]" aria-hidden="true" />
+                Conversations
               </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-[var(--ok)]" aria-hidden="true" />
+                Resolved by Parley
+              </span>
+            </span>
+          </div>
+          {fresh ? (
+            <div className="mt-4 flex h-48 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)]">
+              <p className="px-4 text-center text-[14px] text-[var(--text-3)]">
+                Conversations will appear here once your widget or WhatsApp is live.
+              </p>
             </div>
-            {fresh ? (
-              <div className="mt-4 flex h-48 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)]">
-                <p className="px-4 text-center text-[14px] text-[var(--text-3)]">
-                  Conversations will appear here once your widget or WhatsApp is live.
-                </p>
-              </div>
-            ) : (
-              <div className="mt-3">
-                <NivoTrendChart data={chartData} height={216} />
-              </div>
-            )}
-          </Card>
-        </Reveal>
-
-        <Reveal>
-          <Card className="flex h-full flex-col p-4">
-            <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">Resolution</h2>
-            {fresh || rate === null ? (
-              <div className="mt-4 flex flex-1 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-4">
-                <p className="text-center text-[13px] text-[var(--text-3)]">Your resolution rate shows up after the first chats.</p>
-              </div>
-            ) : (
-              <>
-                <div className="mt-3 flex flex-1 items-center">
-                  <Donut
-                    size={168}
-                    segments={[
-                      { name: "Resolved by Parley", value: resolvedCount, fill: "var(--ink)" },
-                      { name: "Handed off or open", value: openCount, fill: "hatch" },
-                    ]}
-                  >
-                    <span className="tabular text-[30px] leading-8 font-light tracking-[-0.03em]">
-                      <NumberFlow value={Math.round(rate * 100)} suffix="%" />
-                    </span>
-                  </Donut>
-                </div>
-                <ul className="m-0 mt-3 flex list-none flex-col gap-1.5 p-0 text-[12px] text-[var(--text-2)]">
-                  <li className="flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-[3px] bg-[var(--ink)]" aria-hidden="true" />
-                      Resolved by Parley
-                    </span>
-                    <span className="tabular text-[var(--text-1)]">{resolvedCount}</span>
-                  </li>
-                  <li className="flex items-center justify-between">
-                    <span className="flex items-center gap-2">
-                      <span className="hatch h-2.5 w-2.5 rounded-[3px]" aria-hidden="true" />
-                      Handed off or open
-                    </span>
-                    <span className="tabular text-[var(--text-1)]">{openCount}</span>
-                  </li>
-                </ul>
-              </>
-            )}
-          </Card>
-        </Reveal>
-      </div>
+          ) : (
+            <div className="mt-3">
+              <NivoTrendChart data={chartData} height={240} />
+            </div>
+          )}
+        </Card>
+      </Reveal>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Reveal>
