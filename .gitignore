@@ -1,0 +1,9 @@
+node_modules
+dist
+.env.local
+.env
+convex/_generated
+qa/storageState.json
+docs/qa
+*.local
+.DS_Store

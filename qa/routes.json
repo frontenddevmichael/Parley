@@ -1,0 +1,5 @@
+[
+  { "task": "T0.9", "name": "app-desktop", "path": "/app", "themes": ["light", "dark"], "viewports": ["desktop"] },
+  { "task": "T0.10", "name": "app-mobile", "path": "/app", "themes": ["light", "dark"], "viewports": ["mobile"] },
+  { "task": "T0.11", "name": "login", "path": "/login", "themes": ["light", "dark"], "viewports": ["desktop"], "auth": false }
+]

@@ -1,0 +1,237 @@
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useMutation, useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { cn } from "@/lib/cn";
+import { ArrowLeft } from "@/components/icons";
+
+const TONES = [
+  { value: "friendly", label: "Friendly" },
+  { value: "professional", label: "Professional" },
+  { value: "playful", label: "Playful" },
+  { value: "concise", label: "Concise" },
+] as const;
+
+const LANGUAGES = [
+  { code: "en", label: "English" },
+  { code: "pcm", label: "Pidgin" },
+  { code: "yo", label: "Yoruba" },
+  { code: "ha", label: "Hausa" },
+  { code: "ig", label: "Igbo" },
+];
+
+const PROACTIVITY = [
+  { value: "answer", label: "Answer only", hint: "Reply to what the customer asked, nothing more." },
+  { value: "suggest", label: "Answer and suggest", hint: "Add a short helpful next step when it is in your facts." },
+  { value: "sell", label: "Answer and sell", hint: "Suggest relevant products or offers from your facts." },
+] as const;
+
+type Tone = (typeof TONES)[number]["value"];
+type Proactivity = (typeof PROACTIVITY)[number]["value"];
+
+export function Personality() {
+  const { botId } = useParams();
+  const data = useQuery(api.bots.get, { botId: botId as never });
+  const updatePersonality = useMutation(api.bots.updatePersonality);
+  const updateProactivity = useMutation(api.bots.updateProactivity);
+
+  const [tone, setTone] = useState<Tone>("friendly");
+  const [languages, setLanguages] = useState<string[]>(["en"]);
+  const [greeting, setGreeting] = useState("");
+  const [signoff, setSignoff] = useState("");
+  const [proactivity, setProactivity] = useState<Proactivity>("answer");
+  const [loaded, setLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (data && !loaded) {
+      setTone(data.bot.personality.tone);
+      setLanguages(data.bot.personality.languages.length > 0 ? data.bot.personality.languages : ["en"]);
+      setGreeting(data.bot.personality.greeting ?? "");
+      setSignoff(data.bot.personality.signoff ?? "");
+      setProactivity(data.bot.proactivity);
+      setLoaded(true);
+    }
+  }, [data, loaded]);
+
+  if (data === undefined) return <Skeleton className="h-96 w-full" />;
+  const canEdit = data.role !== "viewer";
+
+  const toggleLanguage = (code: string) => {
+    setSaved(false);
+    setLanguages((current) => {
+      if (current.includes(code)) {
+        return current.length === 1 ? current : current.filter((c) => c !== code);
+      }
+      return [...current, code];
+    });
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await updatePersonality({
+        botId: botId as never,
+        tone,
+        languages,
+        greeting,
+        signoff,
+      });
+      await updateProactivity({ botId: botId as never, proactivity });
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center gap-3">
+        <Link
+          to={`/app/bots/${botId}/knowledge`}
+          aria-label="Back to knowledge"
+          className="flex h-9 w-9 items-center justify-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] text-[var(--text-2)]"
+        >
+          <ArrowLeft size={16} aria-hidden="true" />
+        </Link>
+        <div>
+          <p className="text-[13px] text-[var(--text-3)]">{data.bot.name}</p>
+          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Personality</h1>
+        </div>
+      </div>
+
+      <section className="flex max-w-2xl flex-col gap-5 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
+        <div>
+          <p className="text-[14px] font-medium">Tone</p>
+          <p className="text-[13px] text-[var(--text-3)]">How replies sound to customers.</p>
+          <div className="mt-2.5 flex flex-wrap gap-2" role="radiogroup" aria-label="Tone">
+            {TONES.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                role="radio"
+                aria-checked={tone === item.value}
+                disabled={!canEdit}
+                onClick={() => {
+                  setTone(item.value);
+                  setSaved(false);
+                }}
+                className={cn(
+                  "min-h-[36px] cursor-pointer rounded-full border-0 px-3 text-[13px] disabled:cursor-not-allowed",
+                  tone === item.value
+                    ? "bg-[var(--ink)] font-medium text-[var(--ink-text)]"
+                    : "bg-[var(--bg-surface-2)] text-[var(--text-2)]",
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <p className="text-[14px] font-medium">Languages</p>
+          <p className="text-[13px] text-[var(--text-3)]">Replies use the language the customer writes in.</p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {LANGUAGES.map((lang) => {
+              const on = languages.includes(lang.code);
+              return (
+                <button
+                  key={lang.code}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={!canEdit}
+                  onClick={() => toggleLanguage(lang.code)}
+                  className={cn(
+                    "min-h-[36px] cursor-pointer rounded-full border-0 px-3 text-[13px] disabled:cursor-not-allowed",
+                    on ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]" : "bg-[var(--bg-surface-2)] text-[var(--text-2)]",
+                  )}
+                >
+                  {lang.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1.5 text-[14px] font-medium">
+            Greeting
+            <input
+              value={greeting}
+              disabled={!canEdit}
+              onChange={(e) => {
+                setGreeting(e.target.value);
+                setSaved(false);
+              }}
+              placeholder="Hello! How can I help?"
+              className="h-11 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 text-[14px] font-normal focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-[14px] font-medium">
+            Sign-off
+            <input
+              value={signoff}
+              disabled={!canEdit}
+              onChange={(e) => {
+                setSignoff(e.target.value);
+                setSaved(false);
+              }}
+              placeholder="Thanks for asking!"
+              className="h-11 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 text-[14px] font-normal focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
+            />
+          </label>
+        </div>
+
+        <div>
+          <p className="text-[14px] font-medium">Proactivity</p>
+          <div className="mt-2.5 flex flex-col gap-2" role="radiogroup" aria-label="Proactivity">
+            {PROACTIVITY.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                role="radio"
+                aria-checked={proactivity === item.value}
+                disabled={!canEdit}
+                onClick={() => {
+                  setProactivity(item.value);
+                  setSaved(false);
+                }}
+                className={cn(
+                  "cursor-pointer rounded-[var(--r-md)] border-0 px-3.5 py-2.5 text-left disabled:cursor-not-allowed",
+                  proactivity === item.value
+                    ? "bg-[var(--accent-soft)] shadow-[0_0_0_1.5px_var(--accent)]"
+                    : "bg-[var(--bg-surface-2)]",
+                )}
+              >
+                <span className="block text-[14px] font-medium">{item.label}</span>
+                <span className="block text-[13px] text-[var(--text-2)]">{item.hint}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={!canEdit || saving} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+          {saved && <span className="text-[13px] text-[var(--accent)]">Saved</span>}
+          {!canEdit && <span className="text-[13px] text-[var(--text-3)]">Viewers can read only.</span>}
+          {error && (
+            <span role="alert" className="text-[13px] font-medium text-[var(--danger)]">
+              {error}
+            </span>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

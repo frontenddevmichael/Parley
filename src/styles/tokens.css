@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+/* Thin type: shift every Tailwind weight one step lighter, app-wide. */
+@theme {
+  --font-sans: "Geist Variable", Geist, -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --font-weight-normal: 300;
+  --font-weight-medium: 400;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+}
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #f5f5f6;
+  --bg-sidebar: #efeff1;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #f0f0f2;
+  --bg-sunken: #e8e8eb;
+  --hairline: rgba(16, 16, 20, 0.06); /* chart grids only; never used as a UI border */
+  --text-1: #111113;
+  --text-2: #52525c;
+  --text-3: #737380;
+  --ink: #111113;
+  --ink-text: #ffffff;
+  --accent: #111113;
+  --accent-soft: rgba(17, 17, 19, 0.06);
+  --ok: #0e8f63;
+  --ok-soft: rgba(14, 143, 99, 0.1);
+  --warn: #b7791f;
+  --warn-soft: rgba(183, 121, 31, 0.12);
+  --danger: #c2410c;
+  --danger-soft: rgba(194, 65, 12, 0.1);
+  --info: #4c5fa3;
+  --info-soft: rgba(76, 95, 163, 0.1);
+  --tint-website: #6b7fa8;
+  --tint-documents: #a88b6b;
+  --tint-interview: #8c7aa8;
+  --tint-learned: #111113;
+  --tint-conflicts: #b7791f;
+  --r-xs: 8px;
+  --r-sm: 11px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 24px;
+  /* Depth is shadow-only: no rings, no borders. */
+  --sh-1: 0 1px 1px rgba(16, 16, 20, 0.03), 0 2px 4px rgba(16, 16, 20, 0.04), 0 6px 16px -6px rgba(16, 16, 20, 0.08);
+  --sh-2: 0 2px 4px rgba(16, 16, 20, 0.04), 0 12px 32px -8px rgba(16, 16, 20, 0.16);
+  --sh-btn: 0 1px 2px rgba(16, 16, 20, 0.08), 0 3px 8px -2px rgba(16, 16, 20, 0.08);
+  --sh-ink: 0 1px 2px rgba(16, 16, 20, 0.25), 0 4px 12px -4px rgba(16, 16, 20, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --sh-inset: inset 0 1px 2px rgba(16, 16, 20, 0.07);
+  --sh-focus: 0 0 0 3px rgba(16, 16, 20, 0.12);
+  --sh-header: 0 10px 20px -16px rgba(16, 16, 20, 0.16);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #111113;
+  --bg-sidebar: #0b0b0c;
+  --bg-surface: #18181b;
+  --bg-surface-2: #202024;
+  --bg-sunken: #0e0e10;
+  --hairline: rgba(255, 255, 255, 0.06);
+  --text-1: #f4f4f5;
+  --text-2: #a1a1aa;
+  --text-3: #80808b;
+  --ink: #f4f4f5;
+  --ink-text: #111113;
+  --accent: #f4f4f5;
+  --accent-soft: rgba(244, 244, 245, 0.08);
+  --ok: #46d39a;
+  --ok-soft: rgba(70, 211, 154, 0.14);
+  --warn: #e3b04b;
+  --warn-soft: rgba(227, 176, 75, 0.14);
+  --danger: #f0805a;
+  --danger-soft: rgba(240, 128, 90, 0.14);
+  --info: #9aa9e0;
+  --info-soft: rgba(154, 169, 224, 0.14);
+  --tint-website: #8699c2;
+  --tint-documents: #c2a37f;
+  --tint-interview: #a792c4;
+  --tint-learned: #f4f4f5;
+  --tint-conflicts: #e3b04b;
+  /* Shadows vanish on dark surfaces, so depth = lightness steps + a faint top highlight. */
+  --sh-1: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 4px 14px -4px rgba(0, 0, 0, 0.5);
+  --sh-2: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 40px -8px rgba(0, 0, 0, 0.65);
+  --sh-btn: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 8px -2px rgba(0, 0, 0, 0.5);
+  --sh-ink: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 4px 14px -4px rgba(0, 0, 0, 0.6);
+  --sh-inset: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+  --sh-focus: 0 0 0 3px rgba(244, 244, 245, 0.16);
+  --sh-header: 0 10px 20px -16px rgba(0, 0, 0, 0.8);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-canvas);
+  color: var(--text-1);
+  font-family: var(--font-sans);
+  font-weight: 300;
+  font-size: 15px;
+  line-height: 24px;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* In @layer components so Tailwind utilities (p-4, hover:shadow-*) can override them. */
+@layer components {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card {
+    background: var(--bg-surface);
+    border-radius: var(--r-lg);
+    box-shadow: var(--sh-1);
+    padding: 14px;
+  }
+
+  /* Monochrome diagonal hatch, for "remainder" segments in bars and charts. */
+  .hatch {
+    background-color: var(--bg-surface-2);
+    background-image: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 34%, transparent) 0 1.5px, transparent 1.5px 5px);
+  }
+}
+
+@media (max-width: 767px) {
+  .card {
+    padding: 12px;
+  }
+}
+
+@keyframes sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(100deg, var(--bg-surface-2) 30%, var(--bg-sunken) 50%, var(--bg-surface-2) 70%);
+  background-size: 300% 100%;
+  border-radius: var(--r-sm);
+  animation: sweep 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

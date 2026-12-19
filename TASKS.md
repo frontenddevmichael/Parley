@@ -1,0 +1,80 @@
+# TASKS.md
+
+Work top to bottom. One task per loop. Format: `[ ] ID: task. Verify: command or check.` "Gate" tasks end a phase and require human approval (`docs/08-autonomy-protocol.md` section 8). Phases 3 to 7 are summarized; expand them in detail at the previous gate. Spec references point to docs in `docs/`.
+
+## Phase 0: Foundation (Convex first)
+- [x] T0.1 Scaffold Vite + React + TS (strict), Tailwind, shadcn/ui, React Router, Motion, Recharts; `.env.example`; `npm run check`, `dev`, `build`, `test` scripts. Verify: `npm run check` and `npm run build` pass.
+- [x] T0.2 Initialize Convex (`npx convex dev`; if it needs a login, stop and ask the human). Wire `ConvexProvider`. Verify: app renders and a trivial query round-trips.
+- [ ] T0.3 Convex Auth with Google and email code (Resend). Missing keys → logged in `BLOCKERS.md`; email code and Google buttons show a "Not configured" state. Verify: sign-in works for every provider whose keys exist.
+- [x] T0.4 Deploy the full schema from doc 03 and `seed.ts` (plans, templates). Verify: `npx convex dev --once` succeeds; seed is idempotent (run twice).
+- [x] T0.5 `convex/lib`: `authz.ts`, `crypto.ts`, `ratelimit.ts`, `format.ts`, `validators.ts`, `ai.ts` (real provider calls, env-driven). Verify: unit tests for crypto round-trip and `format` (₦ from kobo).
+- [x] T0.6 Authz tests (member, non-member, viewer; cross-workspace denial) with `convex-test`. Verify: tests pass.
+- [x] T0.7 `userProfiles` + `workspaces.create/current/listMine` and first-sign-in bootstrap. Verify: test creates user → workspace + owner membership.
+- [x] T0.8 Design tokens (both themes), Geist font, theme provider (system/light/dark), base primitives from doc 04 section 6 (Button, Chip, Card, Input, Skeleton, Toast). Verify: a `/dev/kit` route (dev only) renders every primitive in both themes.
+- [x] T0.9 Desktop app shell per doc 05 section 2: sidebar (workspace switcher, search, nav, usage card placeholder wired to real `usage`), header with breadcrumb, command palette shell. Verify: qa shots 1440 light and dark.
+- [x] T0.10 Mobile shell: top bar and floating bottom tab bar with unmistakable active state, "More" sheet. Verify: qa shots 390 light and dark.
+- [~] T0.11 Login screen per doc 05, with real auth and error states. Verify: qa shots; failed code shows inline error.
+- [x] T0.12 Dev-only test login (doc 08 section 7), Playwright setup, `qa:shots`, `qa/routes.json`. Verify: `npm run qa:shots` produces 4 PNGs for `/app`; test proves test-login refuses without the flag.
+- [ ] T0.13 Connection banner and 404/error boundary screens. Verify: offline toggle shows banner.
+- [ ] G0 GATE 0: run `/gate`. Acceptance: doc 07 Phase 0.
+
+## Phase 1: Bots, sources, knowledge, review
+- [x] T1.1 `bots.create/list/get/updateX/setStatus/applyTemplate` with `publicKey` generation. Verify: tests incl. authz.
+- [x] T1.2 Onboarding (3 steps) per doc 05. Verify: new account → onboarding → bot row exists → lands in `/app/bots/:id/knowledge`.
+- [x] T1.3 Bots list screen. Verify: qa shots; empty and populated.
+- [x] T1.4 `sources` table functions and the status/progress state machine (`queued → processing → ready | failed`). Verify: state-machine tests.
+- [ ] T1.5 `ai.ts` embeddings and completion calls; `ingest/extract.ts` with strict JSON validation and retries (doc 06 section 2). Verify: test with a recorded real-model response fixture stored in `convex/__fixtures__` (fixtures only in tests).
+- [~] T1.6 Pasted-text source end to end: create → extract → pending facts with embeddings and dedupe. Verify: add text through the UI, see pending facts in the DB via a dev query.
+- [~] T1.7 URL crawl per doc 06 section 9, with friendly failures. Verify: a real public page works; bad URL, login wall, and empty JS page each show distinct errors.
+- [ ] T1.8 File upload (`generateUploadUrl`), PDF and DOCX parsing. Verify: a real PDF and DOCX produce facts.
+- [ ] T1.9 Image OCR through the vision model. Verify: a photo of a price list produces facts.
+- [x] T1.10 Add-sources screen (3 tabs) with live progress. Verify: qa shots; progress updates in realtime.
+- [x] T1.11 Knowledge screen: folder tiles with illustrations (5 SVGs), tree nav counts, activity feed (doc 05). Verify: qa shots light and dark.
+- [x] T1.12 Group view: sources list with refresh/remove, fact list with filters and search, pagination. Verify: qa shots; filters work.
+- [x] T1.13 Fact sheet and inline edit (edit creates a new fact that supersedes the old). Verify: tests for supersede chain.
+- [~] T1.14 Review deck per doc 04/05 with keyboard, touch drag, undo, bulk confirm. Verify: Playwright test drives the deck with keys; qa shots at 1440 and 390.
+- [~] T1.15 Conflict detection and resolution UI. Verify: two contradicting facts produce a conflict that can be resolved.
+- [x] T1.16 Ledger writes on all knowledge mutations; `activity.list`. Verify: tests.
+- [~] T1.17 Live sidebar counts (review queue, unanswered placeholder wired to real query returning 0). Verify: confirm a fact, count drops in realtime.
+- [ ] G1 GATE 1: run `/gate`. Acceptance: doc 07 Phase 1.
+
+## Phase 2: Interview, answering, sandbox
+- [~] T2.1 Retrieval (vector + text + fusion) `retrieval.retrieve`. Verify: ranking tests on controlled facts created via functions. Fusion and gate unit-tested; live vector search needs B3 keys.
+- [~] T2.2 `answer.respond`: gate, decide, streamed answer, post-check for unseen amounts (doc 06 section 5). Verify: tests for grounding and escalation. Grounding/gate unit-tested; quota escalation tested; live calls need B3 keys.
+- [x] T2.3 Injection-resistance tests (customer message and source text). Verify: tests pass.
+- [~] T2.4 Sandbox screen: chat, selectors, streaming bubbles with source chips. Verify: qa shots. Screen and not-configured state verified; live streaming wait on B3 keys.
+- [~] T2.5 Answer inspector panel and "Wrong?" flows. Verify: fix-a-fact flow changes the next answer. Panel and flows built; next-answer change needs B3 keys.
+- [x] T2.6 Regression cases: save, run all, pass/fail. Verify: tests.
+- [x] T2.7 Interview engine (doc 06 section 3) and `interview.*`. Verify: tests for coverage and next-question logic.
+- [~] T2.8 Interview screen with chips, coverage panel. Verify: qa shots; answers appear as confirmed facts. Screen and skip topic verified; extraction and attachments wait on B3 keys.
+- [~] T2.9 Personality screen. Verify: tone change alters the next sandbox answer. Screen saves; answer change needs B3 keys.
+- [~] T2.10 Rules screen (avoid topics, escalate-on, hours). Verify: rule triggers escalation in sandbox. Screen saves; rule helper unit-tested; sandbox trigger needs B3 keys.
+- [x] T2.11 `usage` counters and plan-limit checks. Verify: tests.
+- [ ] G2 GATE 2: run `/gate`. Acceptance: doc 07 Phase 2.
+
+## Phase 3: Widget, conversations, handoff, learning loop
+- [x] T3.1 `/widget/session` + origin checks + rate limits. Verify: live HTTP 200 for allowed origin, 403 for disallowed; session limit configured; send rate limit tested.
+- [x] T3.2 Widget bundle (Shadow DOM) with Convex client. Verify: `npm run build:widget`; opened on a test page and sent a message.
+- [~] T3.3 `widget.send/history/captureContact/heartbeat`. Verify: tests pass; live answers need B3 keys.
+- [x] T3.4 Customizer with live preview and install check. Verify: qa shot; heartbeat shows "Seen on 127.0.0.1". Logo upload UI built but not exercised.
+- [x] T3.5 Conversations list and transcript. Verify: tests + qa shots.
+- [x] T3.6 Takeover, hand back, owner reply. Verify: tests for pause/resume and system lines.
+- [x] T3.7 Context panel with editable contact, persona/language, facts, lead status. Verify: qa shots.
+- [x] T3.8 Unanswered screen and answer-to-fact, dismiss, bulk dismiss. Verify: tests + qa shots. Similar-question grouping uses normalized text until B3 embeddings exist.
+- [x] T3.9 Reply-and-learn toggle. Verify: test creates a confirmed learned fact and closes the question.
+- [~] T3.10 In-app notifications and handoff emails. In-app done (popover, mark all read, tests). Email needs B2 keys and returns "Email is not configured".
+- [~] T3.11 Basic Audience Sense in decide step. Persona and language shown in inbox; decide step needs B3 keys.
+- [x] T3.12 Channels screen (widget card). Verify: qa shots; WhatsApp and Instagram show Not connected.
+- [ ] G3 GATE 3: run `/gate`. Acceptance: doc 07 Phase 3. Live answer streaming and "answered after one reply" wait on B3 keys.
+
+## Phase 4: Overview, insights, freshness, ledger, assistant
+T4.1 `insights.rollupDaily` + queries. T4.2 Overview screen. T4.3 Insights screen. T4.4 weekly digest. T4.5 freshness (re-crawl diff, stale, conflicts). T4.6 ledger screen + rollback. T4.7 Ask Parley with proposed actions. T4.8 setup checklist logic. T4.9 command palette content. G4 gate.
+
+## Phase 5: WhatsApp, payments, leads
+T5.1 WhatsApp webhook + signature check. T5.2 sending and window rules. T5.3 embedded signup connect flow. T5.4 catalog screen + mirroring. T5.5 Paystack links + webhook. T5.6 payments screen. T5.7 leads list, CSV, Sheets sync. T5.8 owner WhatsApp alerts. G5 gate.
+
+## Phase 6: Billing, team, agency
+T6.1 plans + Paystack subscriptions + webhooks. T6.2 usage enforcement states. T6.3 billing screen. T6.4 team and invites. T6.5 agency clients and switcher. T6.6 white-label and share links. T6.7 public report page. G6 gate.
+
+## Phase 7: Instagram, voice, languages, templates, marketing
+T7.1 Instagram. T7.2 voice notes. T7.3 language eval sets and prompt tuning. T7.4 template gallery. T7.5 full Audience Sense and Proactivity. T7.6 landing and pricing pages. T7.7 PWA and install prompt. T7.8 performance and accessibility audit. G7 gate.

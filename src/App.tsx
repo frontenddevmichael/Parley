@@ -1,0 +1,91 @@
+import { Route, Routes, useLocation } from "react-router-dom";
+import { useConvexAuth } from "convex/react";
+import { Login } from "./features/auth/Login";
+import { AppShell } from "./app/AppShell";
+import { Overview } from "./features/overview/Overview";
+import { Onboarding } from "./features/onboarding/Onboarding";
+import { BotsList } from "./features/bots/BotsList";
+import { Knowledge } from "./features/knowledge/Knowledge";
+import { AddSources } from "./features/sources/AddSources";
+import { ReviewDeck } from "./features/review/ReviewDeck";
+import { Sandbox } from "./features/sandbox/Sandbox";
+import { Interview } from "./features/interview/Interview";
+import { Personality } from "./features/settings/Personality";
+import { Rules } from "./features/settings/Rules";
+import { Inbox } from "./features/inbox/Inbox";
+import { Unanswered } from "./features/unanswered/Unanswered";
+import { WidgetCustomizer } from "./features/widget/WidgetCustomizer";
+import { Channels } from "./features/channels/Channels";
+import { Insights } from "./features/insights/Insights";
+import { Ask } from "./features/ask/Ask";
+import { Ledger } from "./features/activity/Ledger";
+import { DevKit } from "./features/dev/DevKit";
+import { NotFound } from "./app/NotFound";
+import { ErrorBoundary } from "./app/ErrorBoundary";
+import { Skeleton } from "./components/ui/Skeleton";
+import { useEffect } from "react";
+import { useQuery } from "convex/react";
+import { api } from "../convex/_generated/api";
+
+function ScrollReset() {
+  const location = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
+  return null;
+}
+
+function AuthLoading() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)]">
+      <div className="flex w-full max-w-sm flex-col gap-3" aria-label="Checking your session">
+        <Skeleton className="h-8 w-40" />
+        <Skeleton className="h-11 w-full" />
+        <Skeleton className="h-11 w-full" />
+      </div>
+    </div>
+  );
+}
+
+function BotsRoute() {
+  const current = useQuery(api.workspaces.current);
+  if (current === undefined) return <Skeleton className="h-40 w-full" />;
+  if (!current) return <p className="text-[14px] text-[var(--text-3)]">Sign out and sign in again to create your workspace.</p>;
+  return <BotsList workspaceId={current.workspace._id} />;
+}
+
+export default function App() {
+  const { isLoading } = useConvexAuth();
+  return (
+    <ErrorBoundary>
+      <ScrollReset />
+      <Routes>
+        <Route path="/login" element={isLoading ? <AuthLoading /> : <Login />} />
+        <Route path="/onboarding" element={<Onboarding />} />
+        <Route path="/app" element={<AppShell />}>
+          <Route index element={<Overview />} />
+          <Route path="bots" element={<BotsRoute />} />
+          <Route path="bots/:botId/knowledge" element={<Knowledge />} />
+          <Route path="bots/:botId/knowledge/g/:group" element={<Knowledge />} />
+          <Route path="bots/:botId/knowledge/f/:factId" element={<Knowledge />} />
+          <Route path="bots/:botId/sources/new" element={<AddSources />} />
+          <Route path="bots/:botId/sandbox" element={<Sandbox />} />
+          <Route path="bots/:botId/interview" element={<Interview />} />
+          <Route path="bots/:botId/personality" element={<Personality />} />
+          <Route path="bots/:botId/rules" element={<Rules />} />
+          <Route path="bots/:botId/widget" element={<WidgetCustomizer />} />
+          <Route path="bots/:botId/channels" element={<Channels />} />
+          <Route path="inbox" element={<Inbox />} />
+          <Route path="inbox/:conversationId" element={<Inbox />} />
+          <Route path="unanswered" element={<Unanswered />} />
+          <Route path="insights" element={<Insights />} />
+          <Route path="ask" element={<Ask />} />
+          <Route path="activity" element={<Ledger />} />
+        </Route>
+        <Route path="/app/bots/:botId/review" element={<ReviewDeck />} />
+        <Route path="/dev/kit" element={import.meta.env.DEV ? <DevKit /> : <NotFound />} />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </ErrorBoundary>
+  );
+}

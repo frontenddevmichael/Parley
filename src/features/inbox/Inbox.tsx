@@ -1,0 +1,636 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { api } from "../../../convex/_generated/api";
+import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { Input } from "@/components/ui/Input";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { cn } from "@/lib/cn";
+import { formatRelative } from "@/lib/format";
+import { ArrowLeft, Globe, MessageSquare, Send, X } from "@/components/icons";
+
+type Filter = "all" | "needs" | "open" | "resolved";
+
+const FILTERS: Array<{ value: Filter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "needs", label: "Needs you" },
+  { value: "open", label: "Open" },
+  { value: "resolved", label: "Resolved" },
+];
+
+function statusChip(status: string, resolvedByBot: boolean) {
+  if (status === "handoff") return <Chip tone="warn">Needs you</Chip>;
+  if (status === "owner") return <Chip tone="accent">You</Chip>;
+  if (status === "resolved") return <Chip>Resolved</Chip>;
+  return <Chip tone="accent">{resolvedByBot ? "Parley" : "Open"}</Chip>;
+}
+
+export function Inbox() {
+  const { conversationId } = useParams();
+  const navigate = useNavigate();
+  const current = useQuery(api.workspaces.current);
+  const workspaceId = current?.workspace._id;
+  const [filter, setFilter] = useState<Filter>("all");
+  const [channel, setChannel] = useState<string>("");
+  const [search, setSearch] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const list = usePaginatedQuery(
+    api.conversations.list,
+    workspaceId
+      ? {
+          workspaceId,
+          filter,
+          channel: (channel || undefined) as never,
+          search: search.trim() || undefined,
+        }
+      : "skip",
+    { initialNumItems: 40 },
+  );
+  const selected = useQuery(
+    api.conversations.get,
+    conversationId ? { conversationId: conversationId as never } : "skip",
+  );
+  const messages = useQuery(
+    api.conversations.messages,
+    conversationId ? { conversationId: conversationId as never } : "skip",
+  );
+  const markRead = useMutation(api.conversations.markRead);
+
+  useEffect(() => {
+    if (selected?.conversation.unreadForOwner && selected.role !== "viewer") {
+      void markRead({ conversationId: selected.conversation._id as never });
+    }
+  }, [selected, markRead]);
+
+  const rows = list.results as Array<{
+    _id: string;
+    botName: string;
+    channel: string;
+    visitor: { name?: string; label: string };
+    status: string;
+    resolvedByBot: boolean;
+    lastMessageAt: number;
+    lastMessagePreview: string;
+    unreadForOwner: number;
+    persona: string | null;
+    language: string | null;
+  }>;
+
+  if (current === undefined || (workspaceId && list.status === "LoadingFirstPage")) {
+    return (
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_1fr]">
+        <Skeleton className="h-[520px] w-full" />
+        <Skeleton className="h-[520px] w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-col gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Inbox</h1>
+        <Link to="/app/unanswered" className="text-[13px] text-[var(--accent)] underline underline-offset-2">
+          Unanswered questions
+        </Link>
+      </div>
+
+      <div className="grid min-h-[620px] grid-cols-1 gap-4 lg:grid-cols-[340px_1fr_300px]">
+        <section
+          aria-label="Conversations"
+          className={cn(
+            "flex flex-col rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]",
+            conversationId ? "hidden lg:flex" : "flex",
+          )}
+        >
+          <div className="flex flex-col gap-2.5 p-3">
+            <div className="flex rounded-full bg-[var(--bg-surface-2)] p-0.5" role="tablist" aria-label="Filter conversations">
+              {FILTERS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === item.value}
+                  onClick={() => setFilter(item.value)}
+                  className={cn(
+                    "min-h-[32px] flex-1 cursor-pointer rounded-full border-0 bg-transparent px-2 text-[12px] font-medium",
+                    filter === item.value ? "bg-[var(--bg-surface)] text-[var(--text-1)] shadow-[var(--sh-1)]" : "text-[var(--text-2)]",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              <Input
+                aria-label="Search conversations"
+                placeholder="Search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 text-[13px]"
+              />
+              <select
+                aria-label="Filter by channel"
+                value={channel}
+                onChange={(e) => setChannel(e.target.value)}
+                className="h-9 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2 text-[13px]"
+              >
+                <option value="">All channels</option>
+                <option value="widget">Widget</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="instagram">Instagram</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto">
+            {rows.length === 0 ? (
+              <p className="p-5 text-[14px] leading-6 text-[var(--text-3)]">
+                No conversations yet. When a customer messages your widget, the chat appears here.
+              </p>
+            ) : (
+              <ul className="flex flex-col">
+                {rows.map((row) => (
+                  <li key={row._id}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/app/inbox/${row._id}`)}
+                      className={cn(
+                        "flex w-full cursor-pointer items-start gap-3 border-0 bg-transparent px-3.5 py-3 text-left hover:bg-[var(--bg-surface-2)]",
+                        row._id === conversationId && "bg-[var(--bg-surface-2)]",
+                      )}
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[12px] font-semibold text-[var(--text-2)]">
+                        {(row.visitor.name ?? row.visitor.label ?? "V").slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate text-[14px] font-medium">{row.visitor.name ?? row.visitor.label}</span>
+                          {row.unreadForOwner > 0 && <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" aria-label="Unread" />}
+                          <span className="ml-auto shrink-0 text-[11px] text-[var(--text-3)]">{formatRelative(row.lastMessageAt)}</span>
+                        </span>
+                        <span className="mt-0.5 block truncate text-[13px] text-[var(--text-2)]">
+                          {row.lastMessagePreview || "No messages yet."}
+                        </span>
+                        <span className="mt-1.5 flex items-center gap-1.5">
+                          {statusChip(row.status, row.resolvedByBot)}
+                          <span className="text-[11px] text-[var(--text-3)]">{row.botName}</span>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {list.status === "CanLoadMore" && (
+              <div className="p-3">
+                <Button size="sm" variant="secondary" className="w-full" onClick={() => list.loadMore(40)}>
+                  Load more
+                </Button>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section
+          aria-label="Transcript"
+          className={cn(
+            "flex min-h-[620px] flex-col rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]",
+            !conversationId && "hidden lg:flex",
+          )}
+        >
+          {!conversationId ? (
+            <div className="m-auto max-w-xs p-6 text-center text-[14px] leading-6 text-[var(--text-3)]">
+              Select a conversation to read the transcript and reply.
+            </div>
+          ) : selected === undefined || messages === undefined ? (
+            <div className="p-4">
+              <Skeleton className="h-10 w-48" />
+              <Skeleton className="mt-4 h-64 w-full" />
+            </div>
+          ) : selected === null ? (
+            <div className="m-auto max-w-xs p-6 text-center text-[14px] text-[var(--text-2)]">
+              This conversation no longer exists.
+            </div>
+          ) : (
+            <Transcript
+              key={selected.conversation._id}
+              conversationId={selected.conversation._id}
+              botId={selected.conversation.botId}
+              visitorLabel={selected.conversation.visitor.name ?? selected.conversation.visitor.label}
+              channel={selected.conversation.channel}
+              status={selected.conversation.status}
+              resolvedByBot={selected.conversation.resolvedByBot}
+              role={selected.role}
+              messages={messages ?? []}
+              onBack={() => navigate("/app/inbox")}
+              onDetails={() => setDetailsOpen(true)}
+            />
+          )}
+        </section>
+
+        <aside
+          className={cn(
+            "hidden flex-col gap-4 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)] lg:flex",
+            !conversationId && "lg:hidden",
+          )}
+        >
+          {conversationId && selected ? (
+            <ContextPanel
+              conversationId={selected.conversation._id}
+              botId={selected.conversation.botId}
+              visitor={selected.conversation.visitor}
+              persona={selected.conversation.persona}
+              language={selected.conversation.language}
+              role={selected.role}
+              messages={messages ?? []}
+            />
+          ) : (
+            <p className="text-[13px] text-[var(--text-3)]">Open a conversation to see visitor details.</p>
+          )}
+        </aside>
+      </div>
+
+      {detailsOpen && conversationId && selected && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Conversation details"
+          onClick={() => setDetailsOpen(false)}
+        >
+          <div
+            className="max-h-[80vh] w-full overflow-y-auto rounded-t-[var(--r-xl)] bg-[var(--bg-surface)] p-5 pb-[calc(20px+env(safe-area-inset-bottom))]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[17px] font-semibold">Details</h2>
+              <button
+                type="button"
+                onClick={() => setDetailsOpen(false)}
+                aria-label="Close details"
+                className="cursor-pointer border-0 bg-transparent p-2 text-[var(--text-2)]"
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <ContextPanel
+              conversationId={selected.conversation._id}
+              botId={selected.conversation.botId}
+              visitor={selected.conversation.visitor}
+              persona={selected.conversation.persona}
+              language={selected.conversation.language}
+              role={selected.role}
+              messages={messages ?? []}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type MessageRow = {
+  _id: string;
+  role: string;
+  content: string;
+  streaming: boolean;
+  meta: { decision?: string; topScore?: number; latencyMs?: number } | null;
+  facts: Array<{ _id: string; statement: string }>;
+};
+
+function Transcript({
+  conversationId,
+  botId,
+  visitorLabel,
+  channel,
+  status,
+  resolvedByBot,
+  role,
+  messages,
+  onBack,
+  onDetails,
+}: {
+  conversationId: string;
+  botId: string;
+  visitorLabel: string;
+  channel: string;
+  status: string;
+  resolvedByBot: boolean;
+  role: string;
+  messages: MessageRow[];
+  onBack: () => void;
+  onDetails: () => void;
+}) {
+  const takeOver = useMutation(api.conversations.takeOver);
+  const handBack = useMutation(api.conversations.handBack);
+  const resolve = useMutation(api.conversations.resolve);
+  const ownerReply = useMutation(api.conversations.ownerReply);
+  const [reply, setReply] = useState("");
+  const [remember, setRemember] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const canEdit = role !== "viewer";
+  const isEscalated = messages.some((m) => m.role === "bot" && m.meta?.decision === "escalated");
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
+
+  const act = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    setBusy(true);
+    try {
+      await fn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "That action failed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const send = async () => {
+    if (!reply.trim() || busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await ownerReply({ conversationId: conversationId as never, content: reply, remember: remember && isEscalated });
+      setReply("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send your reply.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="flex flex-col gap-2 p-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to conversations"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] text-[var(--text-2)] lg:hidden"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[15px] font-semibold">{visitorLabel}</p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--text-3)]">
+              {channel === "widget" ? <Globe size={12} aria-hidden="true" /> : <MessageSquare size={12} aria-hidden="true" />}
+              <span className="capitalize">{channel}</span>
+              {statusChip(status, resolvedByBot)}
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+          <Button size="sm" variant="ghost" className="lg:hidden" onClick={onDetails}>
+            Details
+          </Button>
+          {canEdit && (status === "open" || status === "handoff") && (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => takeOver({ conversationId: conversationId as never }))}>
+              Take over
+            </Button>
+          )}
+          {canEdit && status === "owner" && (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => handBack({ conversationId: conversationId as never }))}>
+              Hand back to Parley
+            </Button>
+          )}
+          {canEdit && status !== "resolved" && (
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => resolve({ conversationId: conversationId as never }))}>
+              Resolve
+            </Button>
+          )}
+          {!canEdit && <span className="text-[12px] text-[var(--text-3)]">Ask an admin to reply.</span>}
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4" aria-live="polite">
+        {messages.length === 0 && (
+          <p className="m-auto text-center text-[13px] text-[var(--text-3)]">No messages in this conversation yet.</p>
+        )}
+        {messages.map((message) => {
+          if (message.role === "system") {
+            return (
+              <p key={message._id} className="mx-auto rounded-full bg-[var(--bg-surface-2)] px-3 py-1 text-center text-[12px] text-[var(--text-3)]">
+                {message.content}
+              </p>
+            );
+          }
+          const mine = message.role === "customer";
+          return (
+            <div key={message._id} className={cn("flex max-w-[88%] flex-col gap-1", mine ? "self-end items-end" : "self-start items-start")}>
+              {message.role === "bot" && message.meta?.decision === "escalated" && (
+                <span className="text-[11px] text-[var(--text-3)]">Parley couldn&apos;t answer this and asked you.</span>
+              )}
+              <div
+                className={cn(
+                  "rounded-[var(--r-md)] px-3.5 py-2.5 text-[14px] leading-6",
+                  mine ? "bg-[var(--ink)] text-[var(--ink-text)]" : "bg-[var(--bg-surface-2)] text-[var(--text-1)]",
+                )}
+              >
+                {message.content}
+                {message.streaming && <span className="ml-0.5 inline-block h-4 w-1 animate-pulse bg-[var(--accent)] align-middle" aria-hidden="true" />}
+              </div>
+              {message.role !== "customer" && message.facts.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {message.facts.map((fact) => (
+                    <Link key={fact._id} to={`/app/bots/${botId}/knowledge/f/${fact._id}`}>
+                      <Chip tone="accent">Source</Chip>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+        <div ref={endRef} />
+      </div>
+
+      <div className="p-3">
+        {error && (
+          <p role="alert" className="mb-2 text-[13px] font-medium text-[var(--danger)]">
+            {error}
+          </p>
+        )}
+        {status === "resolved" ? (
+          <p className="text-[13px] text-[var(--text-3)]">This conversation is resolved. New customer messages reopen it.</p>
+        ) : !canEdit ? (
+          <p className="text-[13px] text-[var(--text-3)]">Viewers can read only.</p>
+        ) : status === "owner" ? (
+          <div className="flex flex-col gap-2">
+            {isEscalated && (
+              <label className="flex items-center gap-2 text-[13px] text-[var(--text-2)]">
+                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                Remember this answer
+              </label>
+            )}
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              <label htmlFor="owner-reply" className="sr-only">
+                Reply to customer
+              </label>
+              <textarea
+                id="owner-reply"
+                rows={2}
+                value={reply}
+                onChange={(e) => setReply(e.target.value)}
+                placeholder="Type your reply"
+                disabled={busy}
+                className="min-h-[44px] flex-1 resize-none rounded-[var(--r-md)] border-0 bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[14px] focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
+              />
+              <Button type="submit" aria-label="Send reply" disabled={busy || !reply.trim()}>
+                <Send size={16} aria-hidden="true" />
+              </Button>
+            </form>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              aria-label="Reply (take over to type)"
+              placeholder="Parley is replying. Take over to reply yourself."
+              disabled
+              className="h-11 flex-1 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 text-[13px] text-[var(--text-3)]"
+            />
+            {canEdit && (
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => takeOver({ conversationId: conversationId as never }))}>
+                Take over
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ContextPanel({
+  conversationId,
+  botId,
+  visitor,
+  persona,
+  language,
+  role,
+  messages,
+}: {
+  conversationId: string;
+  botId: string;
+  visitor: { name?: string; phone?: string; email?: string; label: string };
+  persona: string | null;
+  language: string | null;
+  role: string;
+  messages: MessageRow[];
+}) {
+  const updateContact = useMutation(api.conversations.updateContact);
+  const [name, setName] = useState(visitor.name ?? "");
+  const [phone, setPhone] = useState(visitor.phone ?? "");
+  const [email, setEmail] = useState(visitor.email ?? "");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const canEdit = role !== "viewer";
+  const lastBotWithFacts = [...messages].reverse().find((m) => m.role === "bot" && m.facts.length > 0);
+  const hasContact = Boolean(visitor.name || visitor.phone || visitor.email);
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await updateContact({
+        conversationId: conversationId as never,
+        name,
+        phone,
+        email,
+      });
+      setSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save contact details.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div>
+        <h2 className="text-[15px] font-semibold">Visitor</h2>
+        <div className="mt-2 flex flex-col gap-2">
+          <label className="flex flex-col gap-1 text-[12px] text-[var(--text-2)]">
+            Name
+            <Input aria-label="Visitor name" value={name} disabled={!canEdit} onChange={(e) => setName(e.target.value)} className="h-9 text-[13px]" />
+          </label>
+          <label className="flex flex-col gap-1 text-[12px] text-[var(--text-2)]">
+            Phone
+            <Input aria-label="Visitor phone" value={phone} disabled={!canEdit} onChange={(e) => setPhone(e.target.value)} className="h-9 text-[13px]" />
+          </label>
+          <label className="flex flex-col gap-1 text-[12px] text-[var(--text-2)]">
+            Email
+            <Input aria-label="Visitor email" value={email} disabled={!canEdit} onChange={(e) => setEmail(e.target.value)} className="h-9 text-[13px]" />
+          </label>
+          {canEdit && (
+            <Button size="sm" variant="secondary" disabled={saving} onClick={() => void save()}>
+              {saving ? "Saving…" : saved ? "Saved" : "Save contact"}
+            </Button>
+          )}
+          {error && (
+            <p role="alert" className="text-[12px] font-medium text-[var(--danger)]">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-[15px] font-semibold">Sense</h2>
+        <dl className="mt-2 flex flex-col gap-1.5 text-[13px]">
+          <div className="flex justify-between gap-2">
+            <dt className="text-[var(--text-2)]">Persona</dt>
+            <dd className="font-medium">{persona ?? "Not known yet"}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="text-[var(--text-2)]">Language</dt>
+            <dd className="font-medium">{language ?? "Not known yet"}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="text-[var(--text-2)]">Lead</dt>
+            <dd className="font-medium">{hasContact ? "Captured" : "Not captured"}</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div>
+        <h2 className="text-[15px] font-semibold">Facts in last answer</h2>
+        {lastBotWithFacts ? (
+          <div className="mt-2 flex flex-col gap-2">
+            {lastBotWithFacts.facts.map((fact) => (
+              <Link
+                key={fact._id}
+                to={`/app/bots/${botId}/knowledge/f/${fact._id}`}
+                className="rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2.5 py-2 text-[13px] leading-5 hover:underline"
+              >
+                {fact.statement}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-1 text-[13px] text-[var(--text-3)]">No bot answer with sources yet.</p>
+        )}
+      </div>
+
+      <div>
+        <h2 className="text-[15px] font-semibold">Payment links</h2>
+        <p className="mt-1 text-[13px] text-[var(--text-3)]">No payment links yet. Payment links arrive in Phase 5.</p>
+      </div>
+    </div>
+  );
+}
