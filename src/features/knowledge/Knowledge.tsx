@@ -5,12 +5,12 @@ import {
   ArrowLeft,
   Check,
   ExternalLink,
-  Folder,
   RefreshCw,
   Search,
   Trash2,
   X,
 } from "@/components/icons";
+import { FolderSimple } from "@phosphor-icons/react";
 import { api } from "../../../convex/_generated/api";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -67,7 +67,7 @@ export function Knowledge() {
               !activeGroup ? "bg-[var(--bg-surface)] font-medium shadow-[var(--sh-1)]" : "text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]",
             )}
           >
-            <Folder size={16} strokeWidth={1.5} aria-hidden="true" /> All folders
+            <FolderSimple size={16} weight="duotone" aria-hidden="true" /> All folders
           </Link>
           {GROUPS.map((g) => {
             const count = g === "conflicts" ? overview.counts.conflicts : overview.counts[g];
@@ -154,7 +154,7 @@ function KnowledgeHome({
               to={`/app/bots/${botId}/knowledge/g/${g}`}
               className="group flex flex-col items-center gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 text-center shadow-[var(--sh-1)] transition-transform hover:-translate-y-0.5 hover:shadow-[var(--sh-2)]"
             >
-              <Folder size={40} strokeWidth={1.5} style={{ color: GROUP_META[g].tint }} aria-hidden="true" />
+              <FolderSimple size={44} weight="duotone" color={GROUP_META[g].tint} aria-hidden="true" />
               <span className="text-[15px] font-semibold">{GROUP_META[g].label}</span>
               <span className="text-[12px] text-[var(--text-2)]">
                 {g === "conflicts" ? `${count} open` : `${count} facts · ${overview.sourceCounts[g]} sources`}
