@@ -3,17 +3,11 @@ import type { ReactNode } from "react";
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
 } from "recharts";
 import { ResponsiveLine } from "@nivo/line";
+import { ResponsiveBar } from "@nivo/bar";
+import { ResponsivePie } from "@nivo/pie";
 
 /** Recharts renders these ids into <defs>; useId output has colons that break url(#...). */
 function useSvgId(prefix: string) {
@@ -56,7 +50,6 @@ export function ChartTooltip({ active, payload, label, unit = "" }: TipProps) {
   );
 }
 
-const tick = { fill: "var(--text-3)", fontSize: 11 };
 
 export type TrendPoint = { label: string; conversations: number; resolved: number };
 
@@ -127,38 +120,33 @@ export type Segment = { name: string; value: number; fill: string };
 
 /** Donut; a segment with fill "hatch" gets the diagonal hatch pattern. Children render in the centre. */
 export function Donut({ segments, size = 168, children }: { segments: Segment[]; size?: number; children?: ReactNode }) {
-  const hid = useSvgId("h");
   const live = segments.filter((s) => s.value > 0).length;
+  const data = segments.map((s) => ({
+    id: s.name,
+    label: s.name,
+    value: s.value,
+    color: s.fill === "hatch" ? "var(--text-3)" : s.fill,
+    hatch: s.fill === "hatch",
+  }));
   return (
     <div className="relative mx-auto" style={{ width: size, height: size }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <PieChart>
-          <defs>
-            <HatchPattern id={hid} />
-          </defs>
-          <Pie
-            data={segments}
-            dataKey="value"
-            nameKey="name"
-            innerRadius="74%"
-            outerRadius="100%"
-            paddingAngle={live > 1 ? 3 : 0}
-            cornerRadius={8}
-            startAngle={90}
-            endAngle={-270}
-            stroke="none"
-          >
-            {segments.map((s) => (
-              <Cell key={s.name} fill={s.fill === "hatch" ? `url(#${hid})` : s.fill} />
-            ))}
-          </Pie>
-          <Tooltip content={<ChartTooltip />} />
-        </PieChart>
-      </ResponsiveContainer>
+      <ResponsivePie
+        data={data}
+        innerRadius={0.74}
+        padAngle={live > 1 ? 3 : 0}
+        cornerRadius={8}
+        colors={{ datum: "data.color" }}
+        borderWidth={0}
+        enableArcLinkLabels={false}
+        enableArcLabels={false}
+        animate
+        motionConfig="gentle"
+      />
       <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">{children}</div>
     </div>
   );
 }
+
 
 export function hourLabel(hour: number): string {
   const suffix = hour < 12 ? "am" : "pm";
@@ -168,26 +156,38 @@ export function hourLabel(hour: number): string {
 
 /** 24 rounded bars; the peak hour is solid ink, the rest hatched. */
 export function HoursBars({ data, height = 132 }: { data: { hour: number; count: number }[]; height?: number }) {
-  const hid = useSvgId("b");
-  const rows = data.map((d) => ({ ...d, label: hourLabel(d.hour) }));
+  const rows = data.map((d) => ({ hour: d.hour, count: d.count, label: hourLabel(d.hour) }));
   const max = Math.max(0, ...rows.map((r) => r.count));
+  const peakHour = rows.find((r) => r.count === max && max > 0)?.hour;
   return (
     <div style={{ height }} className="w-full" role="img" aria-label="Customer messages by hour of day">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={rows} margin={{ top: 4, right: 0, left: 0, bottom: 0 }} barCategoryGap={3}>
-          <defs>
-            <HatchPattern id={hid} />
-          </defs>
-          <XAxis dataKey="label" interval={2} tick={tick} tickLine={false} axisLine={false} />
-          <YAxis hide />
-          <Tooltip cursor={{ fill: "var(--accent-soft)", radius: 6 }} content={<ChartTooltip unit=" msgs" />} />
-          <Bar dataKey="count" name="Messages" radius={[6, 6, 6, 6]} minPointSize={3}>
-            {rows.map((r) => (
-              <Cell key={r.hour} fill={max > 0 && r.count === max ? "var(--ink)" : `url(#${hid})`} />
-            ))}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
+      <ResponsiveBar
+        data={rows}
+        keys={["count"]}
+        indexBy="label"
+        margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+        padding={0.35}
+        colors={(d) => ((d.data as { hour: number }).hour === peakHour ? "var(--ink)" : "var(--text-3)")}
+        borderRadius={6}
+        enableLabel={false}
+        enableGridY={false}
+        axisBottom={null}
+        axisLeft={null}
+        theme={{
+          tooltip: {
+            container: {
+              background: "var(--bg-surface)",
+              color: "var(--text-1)",
+              fontSize: 12,
+              borderRadius: 8,
+              boxShadow: "var(--sh-2)",
+            },
+          },
+        }}
+        tooltip={(d) => `${d.indexValue}: ${d.value} msgs`}
+        animate
+        motionConfig="gentle"
+      />
     </div>
   );
 }
