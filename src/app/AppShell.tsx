@@ -215,7 +215,7 @@ export function AppShell() {
       <ConnectionBanner />
       <div className="flex flex-1">
         {/* Desktop sidebar */}
-        <aside className={cn("hidden shrink-0 flex-col gap-3 bg-[var(--bg-sidebar)] px-3 pb-4 pt-3 md:flex", sidebarCollapsed ? "w-[72px]" : "w-[252px]", "h-screen sticky top-0 overflow-y-auto")}>
+        <aside className={cn("hidden shrink-0 flex-col gap-4 bg-[var(--bg-sidebar)] px-3 pb-4 pt-3 md:flex no-scrollbar", sidebarCollapsed ? "w-[72px]" : "w-[252px]", "h-screen sticky top-0 overflow-y-auto")}>
           <button
             type="button"
             onClick={toggleSidebar}
@@ -230,6 +230,7 @@ export function AppShell() {
               onClick={() => setSwitcherOpen((v) => !v)}
               aria-expanded={switcherOpen}
               aria-label="Switch workspace"
+              title={sidebarCollapsed ? "Switch workspace" : undefined}
               className={cn("flex w-full cursor-pointer items-center gap-2.5 rounded-[var(--r-md)] border-0 bg-[var(--bg-surface)] px-3 py-2.5 text-left shadow-[var(--sh-1)]", sidebarCollapsed && "justify-center px-2")}
             >
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-xs)] bg-[var(--ink)] text-[12px] font-semibold text-[var(--ink-text)]">
@@ -294,7 +295,9 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface)] px-3 py-2 text-left text-[14px] text-[var(--text-3)] shadow-[var(--sh-btn)] transition-shadow hover:shadow-[var(--sh-1)]", sidebarCollapsed && "justify-center px-2")}
+            aria-label="Search"
+            title={sidebarCollapsed ? "Search" : undefined}
+            className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface)] px-3 py-2.5 text-left text-[14px] text-[var(--text-3)]", sidebarCollapsed && "justify-center px-2")}
           >
             <Search size={17} strokeWidth={1.5} aria-hidden="true" />
             {!sidebarCollapsed && (
@@ -306,9 +309,9 @@ export function AppShell() {
           </button>
 
           <nav aria-label="Primary" className="flex flex-col gap-3">
-            <Stagger className="flex flex-col gap-3" gap={0.04}>
+            <Stagger className="flex flex-col gap-4" gap={0.04}>
               {NAV_GROUPS.map((group) => (
-                <div key={group.label} className="flex flex-col gap-0.5">
+                <div key={group.label} className="flex flex-col gap-1">
                   {!sidebarCollapsed && (
                     <Reveal>
                       <span className="block px-3 pb-1 pt-1 text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">{group.label}</span>
@@ -338,7 +341,7 @@ export function AppShell() {
 
           <div className="mx-2" />
 
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col gap-1">
             {!sidebarCollapsed && (
               <div className="flex items-center justify-between px-3 py-1.5">
                 <span className="text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">Bots</span>
@@ -363,13 +366,14 @@ export function AppShell() {
               (bots ?? []).map((bot) => {
                 const isActiveBot = bot._id === activeBotId;
                 return (
-                  <div key={bot._id} className="flex flex-col gap-0.5">
+                  <div key={bot._id} className="flex flex-col gap-1">
                     <Link
                       to={`/app/bots/${bot._id}/knowledge`}
+                      title={sidebarCollapsed ? bot.name : undefined}
                       className={cn(
                         "flex items-center gap-2 rounded-[var(--r-sm)] px-3 py-2 text-[14px]",
                         isActiveBot
-                          ? "bg-[var(--bg-surface)] font-medium text-[var(--text-1)] shadow-[var(--sh-1)]"
+                          ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]"
                           : "text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]",
                       )}
                     >
@@ -377,7 +381,7 @@ export function AppShell() {
                       {!sidebarCollapsed && <span className="truncate">{bot.name}</span>}
                     </Link>
                     {isActiveBot && !sidebarCollapsed && (
-                      <div className="ml-4 flex flex-col gap-0.5 pl-2">
+                      <div className="ml-4 flex flex-col gap-1 pl-2">
                         <Link to={`/app/bots/${bot._id}/knowledge`} className={cn("flex items-center gap-2 rounded-[var(--r-xs)] px-2 py-1.5 text-[13px] hover:bg-[var(--bg-surface-2)]", location.pathname.startsWith(`/app/bots/${bot._id}/knowledge`) ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]" : "text-[var(--text-2)]")}>
                           <BookOpen size={15} aria-hidden="true" />                          Knowledge
                         </Link>
@@ -417,50 +421,78 @@ export function AppShell() {
 
           <div className="flex-1" />
 
-          {!usageDismissed && usage && !sidebarCollapsed && (
-            <div className="mx-1 rounded-[var(--r-md)] bg-[var(--bg-surface)] p-3.5 shadow-[var(--sh-1)]">
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-[13px] font-semibold leading-5">Usage</p>
-                <button
-                  type="button"
-                  onClick={dismissUsage}
-                  aria-label="Dismiss usage card"
-                  className="cursor-pointer border-0 bg-transparent p-0.5 text-[var(--text-3)]"
-                >
-                  <X size={14} aria-hidden="true" />
-                </button>
-              </div>
-              <div className="mt-2 flex items-center gap-3">
+          {!usageDismissed && usage && (
+            sidebarCollapsed ? (
+              <div className="flex justify-center" title={`${usage.conversations} of ${usage.limits?.conversations ?? "—"} conversations`}><div className="relative">
                 {usage.limits?.conversations ? (
                   <Donut
-                    size={72}
+                    size={44}
                     segments={[
                       { name: "Used", value: usage.conversations, fill: "var(--ink)" },
                       { name: "Remaining", value: Math.max(0, (usage.limits?.conversations ?? 0) - usage.conversations), fill: "hatch" },
                     ]}
                   >
-                    <span className="tabular text-[14px] font-medium leading-4">{usage.conversations}</span>
+                    <span className="tabular text-[11px] font-medium leading-3">{usage.conversations}</span>
                   </Donut>
                 ) : (
-                  <span className="tabular text-[22px] font-light">{usage.conversations}</span>
+                  <span className="tabular text-[16px] font-light">{usage.conversations}</span>
                 )}
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12px] leading-4 text-[var(--text-2)]">
-                    {usage.conversations} of {usage.limits?.conversations ?? "—"} conversations
-                  </p>
-                  <p className="mt-1 text-[11px] leading-4 text-[var(--text-3)]">
-                    {usage.planName} plan · resets each month
-                  </p>
+                <button
+                  type="button"
+                  onClick={dismissUsage}
+                  aria-label="Dismiss usage"
+                  className="absolute -right-1 -top-1 cursor-pointer rounded-full bg-[var(--bg-surface)] p-0.5 text-[var(--text-3)]"
+                >
+                  <X size={10} aria-hidden="true" />
+                </button>
+              </div></div>
+            ) : (
+              <div className="mx-1 rounded-[var(--r-md)] bg-[var(--bg-surface)] p-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[13px] font-semibold leading-5">Usage</p>
+                  <button
+                    type="button"
+                    onClick={dismissUsage}
+                    aria-label="Dismiss usage card"
+                    className="cursor-pointer border-0 bg-transparent p-0.5 text-[var(--text-3)]"
+                  >
+                    <X size={14} aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="mt-2 flex items-center gap-3">
+                  {usage.limits?.conversations ? (
+                    <Donut
+                      size={72}
+                      segments={[
+                        { name: "Used", value: usage.conversations, fill: "var(--ink)" },
+                        { name: "Remaining", value: Math.max(0, (usage.limits?.conversations ?? 0) - usage.conversations), fill: "hatch" },
+                      ]}
+                    >
+                      <span className="tabular text-[14px] font-medium leading-4">{usage.conversations}</span>
+                    </Donut>
+                  ) : (
+                    <span className="tabular text-[22px] font-light">{usage.conversations}</span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] leading-4 text-[var(--text-2)]">
+                      {usage.conversations} of {usage.limits?.conversations ?? "—"} conversations
+                    </p>
+                    <p className="mt-1 text-[11px] leading-4 text-[var(--text-3)]">
+                      {usage.planName} plan · resets each month
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
+            )
           )}
 
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col gap-1">
             <button
               type="button"
               onClick={handleSignOut}
-              className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-transparent px-3 py-2 text-left text-[14px] text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]", sidebarCollapsed && "justify-center px-2")}
+              aria-label="Sign out"
+              title={sidebarCollapsed ? "Sign out" : undefined}
+              className={cn("flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-transparent px-3 py-2.5 text-left text-[14px] text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]", sidebarCollapsed && "justify-center px-2")}
             >
               <LogOut size={18} strokeWidth={1.5} aria-hidden="true" />
               {!sidebarCollapsed && "Sign out"}
@@ -794,7 +826,7 @@ function SidebarRow({
     </>
   );
   const base = cn(
-    "relative flex w-full items-center gap-2.5 rounded-[var(--r-sm)] px-3 py-2 text-left text-[14px]",
+    "relative flex w-full items-center gap-3 rounded-[var(--r-sm)] px-3 py-2.5 text-left text-[14px] transition-colors",
     collapsed && "justify-center px-2",
   );
   if (!item.ready || !item.to) {
@@ -812,11 +844,12 @@ function SidebarRow({
     <button
       type="button"
       onClick={() => item.to && onNavigate(item.to)}
+      title={collapsed ? item.label : undefined}
       className={cn(
         base,
         "cursor-pointer border-0",
         active
-          ? "bg-[var(--bg-surface)] font-medium text-[var(--text-1)] shadow-[var(--sh-1)]"
+          ? "bg-[var(--ink)] font-medium text-[var(--ink-text)]"
           : "bg-transparent text-[var(--text-2)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]",
       )}
     >
