@@ -166,24 +166,32 @@ export const respond = internalAction({
           question: args.question,
         });
       }
-      await ctx.runMutation(internal.answerInternal.notifyOwners, {
-        workspaceId,
-        type: "handoff",
-        title: "A customer needs your answer",
-        body: args.question.slice(0, 120),
-        href: args.conversationId ? `/app/inbox/${args.conversationId}` : "/app/inbox",
-      });
       if (args.conversationId) {
         try {
-          await ctx.runAction(internal.handoffEmail.sendHandoffEmail, {
+          await ctx.runAction(internal.ownerAlerts.notifyHandoff, {
             workspaceId,
             botId: args.botId,
             conversationId: args.conversationId,
             question: args.question,
           });
         } catch {
-          // Email delivery is best-effort; the in-app notification is already saved.
+          // Alerts are best-effort; keep the in-app notification if external channels fail.
+          await ctx.runMutation(internal.answerInternal.notifyOwners, {
+            workspaceId,
+            type: "handoff",
+            title: "A customer needs your answer",
+            body: args.question.slice(0, 120),
+            href: `/app/inbox/${args.conversationId}`,
+          });
         }
+      } else {
+        await ctx.runMutation(internal.answerInternal.notifyOwners, {
+          workspaceId,
+          type: "handoff",
+          title: "A customer needs your answer",
+          body: args.question.slice(0, 120),
+          href: "/app/inbox",
+        });
       }
       return {
         decision: "escalated",

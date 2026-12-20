@@ -83,6 +83,15 @@ export function whatsAppErrorMessage(status: number, bodyText: string): string {
   return `WhatsApp could not send the message (HTTP ${status}).`;
 }
 
+/** Normalize an owner phone number to WhatsApp digits (E.164 without the plus). */
+export function normalizeOwnerPhone(value: string): string | null {
+  const digits = value.replace(/[^\d]/g, "");
+  if (!digits) return null;
+  if (digits.startsWith("0") && digits.length === 11) return `234${digits.slice(1)}`;
+  if (digits.length < 10 || digits.length > 15) return null;
+  return digits;
+}
+
 export type InboundWhatsAppMessage = {
   phoneNumberId: string;
   messageId: string;

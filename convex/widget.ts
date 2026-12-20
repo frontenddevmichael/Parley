@@ -53,22 +53,22 @@ export const send = action({
         conversationId: session.conversationId,
         question: text,
       });
-      await ctx.runMutation(internal.answerInternal.notifyOwners, {
-        workspaceId: prepared.workspaceId,
-        type: "handoff",
-        title: "A customer needs your answer",
-        body: text.slice(0, 120),
-        href: `/app/inbox/${session.conversationId}`,
-      });
       try {
-        await ctx.runAction(internal.handoffEmail.sendHandoffEmail, {
+        await ctx.runAction(internal.ownerAlerts.notifyHandoff, {
           workspaceId: prepared.workspaceId,
           botId: session.botId,
           conversationId: session.conversationId,
           question: text,
         });
       } catch {
-        // Email delivery is best-effort; the in-app notification is already saved.
+        // Alerts are best-effort; keep the in-app notification if external channels fail.
+        await ctx.runMutation(internal.answerInternal.notifyOwners, {
+          workspaceId: prepared.workspaceId,
+          type: "handoff",
+          title: "A customer needs your answer",
+          body: text.slice(0, 120),
+          href: `/app/inbox/${session.conversationId}`,
+        });
       }
       return { ok: true, decision: "escalated" };
     }

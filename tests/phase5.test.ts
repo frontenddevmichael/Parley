@@ -8,6 +8,7 @@ import {
   WHATSAPP_WINDOW_CLOSED_MESSAGE,
   WHATSAPP_WINDOW_MS,
   isWithinServiceWindow,
+  normalizeOwnerPhone,
   parseInboundMessages,
   verifyChallenge,
   verifyMetaSignature,
@@ -1389,5 +1390,228 @@ describe("phase 5: leads, CSV export, and Google Sheets sync", () => {
     expect((JSON.parse(String(secondInit.body)) as { rows: unknown[] }).rows).toHaveLength(2);
     const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
     expect(leads.every((lead) => lead.syncedToSheetAt === resynced.syncedAt)).toBe(true);
+  });
+});
+
+describe("phase 5: owner WhatsApp alerts", () => {
+  async function optInOwner(
+    t: ReturnType<typeof setup>,
+    userId: string,
+    phone = "+2348012345678",
+  ) {
+    await t.run(async (ctx) => {
+      const profile = await ctx.db
+        .query("userProfiles")
+        .withIndex("by_user", (q) => q.eq("userId", userId as never))
+        .unique();
+      const notify = { email: true, whatsapp: true, inApp: true };
+      if (profile) await ctx.db.patch(profile._id, { whatsappNumber: phone, notify });
+      else {
+        await ctx.db.insert("userProfiles", {
+          userId: userId as never,
+          whatsappNumber: phone,
+          notify,
+        });
+      }
+    });
+  }
+
+  test("normalizeOwnerPhone converts local and international numbers and rejects bad input", () => {
+    expect(normalizeOwnerPhone("+234 801 234 5678")).toBe("2348012345678");
+    expect(normalizeOwnerPhone("08012345678")).toBe("2348012345678");
+    expect(normalizeOwnerPhone("2348012345678")).toBe("2348012345678");
+    expect(normalizeOwnerPhone("0801")).toBeNull();
+    expect(normalizeOwnerPhone("call me")).toBeNull();
+  });
+
+  test("handoff sends an approved WhatsApp template to the owner and skips email", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    vi.stubEnv("WHATSAPP_OWNER_TEMPLATE", "handoff_alert");
+    vi.stubEnv("WHATSAPP_OWNER_TEMPLATE_LANG", "en_US");
+    vi.stubEnv("SITE_URL", "https://app.parley.test");
+    vi.stubEnv("RESEND_API_KEY", "");
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    await optInOwner(t, owner);
+    const conversationId = await seedWhatsAppConversation(t, { botId, workspaceId });
+    const fetchMock = mockMetaFetch({ messages: [{ id: "wamid.alert1" }] });
+
+    const result = await t.action(internal.ownerAlerts.notifyHandoff, {
+      workspaceId: workspaceId as never,
+      botId: botId as never,
+      conversationId,
+      question: "Do you deliver to Abuja?",
+    });
+    expect(result).toEqual({ whatsapp: 1, email: false, inApp: 1 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://graph.facebook.com/v21.0/1234567890/messages");
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer wa-token-123");
+    const body = JSON.parse(String(init.body)) as {
+      to: string;
+      type: string;
+      template: { name: string; language: { code: string }; components: Array<{ parameters: Array<{ text: string }> }> };
+    };
+    expect(body.to).toBe("2348012345678");
+    expect(body.type).toBe("template");
+    expect(body.template.name).toBe("handoff_alert");
+    expect(body.template.language.code).toBe("en_US");
+    expect(body.template.components[0].parameters.map((p) => p.text)).toEqual([
+      "Maison Ola",
+      "Do you deliver to Abuja?",
+      `https://app.parley.test/app/inbox/${conversationId}`,
+    ]);
+
+    const notifications = await t.run(async (ctx) => ctx.db.query("notifications").collect());
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      userId: owner,
+      type: "handoff",
+      title: "A customer needs your answer",
+      body: "Do you deliver to Abuja?",
+      href: `/app/inbox/${conversationId}`,
+    });
+  });
+
+  test("falls back to email and in-app when the template is missing", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    vi.stubEnv("WHATSAPP_OWNER_TEMPLATE", "");
+    vi.stubEnv("SITE_URL", "https://app.parley.test");
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    await optInOwner(t, owner);
+    const conversationId = await seedWhatsAppConversation(t, { botId, workspaceId });
+    const fetchMock = mockMetaFetch({ id: "email_1" });
+
+    const result = await t.action(internal.ownerAlerts.notifyHandoff, {
+      workspaceId: workspaceId as never,
+      botId: botId as never,
+      conversationId,
+      question: "Can I pay on delivery?",
+    });
+    expect(result).toEqual({ whatsapp: 0, email: true, inApp: 1 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.resend.com/emails");
+    const body = JSON.parse(String(init.body)) as { to: string[]; html: string };
+    expect(body.to).toEqual(["amaka@example.com"]);
+    expect(body.html).toContain("Can I pay on delivery?");
+    expect(body.html).toContain(`https://app.parley.test/app/inbox/${conversationId}`);
+
+    const notifications = await t.run(async (ctx) => ctx.db.query("notifications").collect());
+    expect(notifications).toHaveLength(1);
+  });
+
+  test("keeps the in-app alert when WhatsApp keys and email keys are both missing", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", "");
+    vi.stubEnv("WHATSAPP_OWNER_TEMPLATE", "");
+    vi.stubEnv("SITE_URL", "");
+    vi.stubEnv("RESEND_API_KEY", "");
+    const { owner, workspaceId, botId } = await seedBot(t);
+    await optInOwner(t, owner);
+    const conversationId = await seedWhatsAppConversation(t, { botId, workspaceId });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await t.action(internal.ownerAlerts.notifyHandoff, {
+      workspaceId: workspaceId as never,
+      botId: botId as never,
+      conversationId,
+      question: "Are you open today?",
+    });
+    expect(result).toEqual({ whatsapp: 0, email: false, inApp: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    const notifications = await t.run(async (ctx) => ctx.db.query("notifications").collect());
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({ userId: owner, type: "handoff" });
+  });
+
+  test("falls back to email and logs a warning when Meta rejects the template", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    vi.stubEnv("WHATSAPP_OWNER_TEMPLATE", "handoff_alert");
+    vi.stubEnv("SITE_URL", "https://app.parley.test");
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    await optInOwner(t, owner);
+    const conversationId = await seedWhatsAppConversation(t, { botId, workspaceId });
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input);
+      if (url.includes("graph.facebook.com")) {
+        return new Response(JSON.stringify({ error: { message: "Template not approved" } }), { status: 400 });
+      }
+      return new Response(JSON.stringify({ id: "email_2" }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await t.action(internal.ownerAlerts.notifyHandoff, {
+      workspaceId: workspaceId as never,
+      botId: botId as never,
+      conversationId,
+      question: "Do you have this in blue?",
+    });
+    expect(result).toEqual({ whatsapp: 0, email: true, inApp: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(urls[0]).toContain("graph.facebook.com");
+    expect(urls[1]).toBe("https://api.resend.com/emails");
+    const events = await t.run(async (ctx) => ctx.db.query("systemEvents").collect());
+    expect(
+      events.some(
+        (event) =>
+          event.scope === "owner.alerts" &&
+          event.level === "warn" &&
+          event.message.includes("Template not approved"),
+      ),
+    ).toBe(true);
+    const notifications = await t.run(async (ctx) => ctx.db.query("notifications").collect());
+    expect(notifications).toHaveLength(1);
+  });
+
+  test("owners set their WhatsApp number and toggle alerts; authz and validation hold", async () => {
+    const t = setup();
+    const owner = await createUser(t, "amaka@example.com");
+    await createWorkspaceFor(t, owner, "Maison Ola");
+
+    await expect(t.mutation(api.users.updateNotify, { whatsapp: true })).rejects.toThrow(/Sign in/);
+    await expect(
+      asUser(t, owner).mutation(api.users.updateNotify, { whatsappNumber: "0801", whatsapp: true }),
+    ).rejects.toThrow(/phone number/i);
+    await expect(
+      asUser(t, owner).mutation(api.users.updateNotify, { whatsapp: true }),
+    ).rejects.toThrow(/Add a WhatsApp number/);
+
+    const saved = await asUser(t, owner).mutation(api.users.updateNotify, {
+      whatsappNumber: "08012345678",
+      whatsapp: true,
+    });
+    expect(saved.whatsappNumber).toBe("+2348012345678");
+    expect(saved.notify).toEqual({ email: true, whatsapp: true, inApp: true });
+    const me = await asUser(t, owner).query(api.users.me, {});
+    expect(me.whatsappNumber).toBe("+2348012345678");
+    expect(me.notify.whatsapp).toBe(true);
+
+    const cleared = await asUser(t, owner).mutation(api.users.updateNotify, {
+      whatsappNumber: "",
+      whatsapp: false,
+    });
+    expect(cleared).toEqual({
+      whatsappNumber: null,
+      notify: { email: true, whatsapp: false, inApp: true },
+    });
+    const profile = await t.run(async (ctx) =>
+      ctx.db
+        .query("userProfiles")
+        .withIndex("by_user", (q) => q.eq("userId", owner as never))
+        .unique(),
+    );
+    expect(profile?.whatsappNumber).toBeUndefined();
   });
 });

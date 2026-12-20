@@ -4,6 +4,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
+import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatRelative } from "@/lib/format";
 import { ArrowLeft, MessageCircle, Globe, Instagram } from "@/components/icons";
@@ -128,6 +129,18 @@ export function Channels() {
   const disconnectWhatsApp = useMutation(api.channels.whatsapp.disconnect);
   const [busy, setBusy] = useState(false);
   const [waError, setWaError] = useState<string | null>(null);
+  const me = useQuery(api.users.me);
+  const updateNotify = useMutation(api.users.updateNotify);
+  const [alertPhone, setAlertPhone] = useState<string | null>(null);
+  const [alertWhatsApp, setAlertWhatsApp] = useState(false);
+  const [alertBusy, setAlertBusy] = useState(false);
+  const [alertError, setAlertError] = useState<string | null>(null);
+  const [alertSaved, setAlertSaved] = useState(false);
+  useEffect(() => {
+    if (!me) return;
+    setAlertPhone((current) => current ?? me.whatsappNumber ?? "");
+    setAlertWhatsApp(me.notify.whatsapp);
+  }, [me]);
 
   const appId = whatsapp?.appId ?? null;
   const configured = whatsapp?.configured ?? false;
@@ -174,6 +187,23 @@ export function Channels() {
       setWaError(err instanceof Error ? err.message : "WhatsApp could not disconnect. Try again.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const saveAlerts = async () => {
+    setAlertError(null);
+    setAlertSaved(false);
+    setAlertBusy(true);
+    try {
+      await updateNotify({
+        whatsappNumber: alertPhone ?? "",
+        whatsapp: alertWhatsApp,
+      });
+      setAlertSaved(true);
+    } catch (err) {
+      setAlertError(err instanceof Error ? err.message : "Alerts could not be saved. Try again.");
+    } finally {
+      setAlertBusy(false);
     }
   };
 
@@ -335,6 +365,59 @@ export function Channels() {
           </Button>
         </section>
       </div>
+
+      <section className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
+        <div>
+          <h2 className="text-[16px] font-semibold">Your owner alerts</h2>
+          <p className="mt-1 text-[13px] text-[var(--text-2)]">
+            Get a WhatsApp message when Parley hands a chat to you. Meta must approve the message template; until then Parley sends email and in-app alerts.
+          </p>
+        </div>
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveAlerts();
+          }}
+        >
+          <label className="flex flex-col gap-1.5 text-[13px] text-[var(--text-2)]" htmlFor="alert-phone">
+            Phone number for alerts
+            <Input
+              id="alert-phone"
+              type="tel"
+              value={alertPhone ?? ""}
+              onChange={(e) => {
+                setAlertPhone(e.target.value);
+                setAlertSaved(false);
+              }}
+              placeholder="+234 801 234 5678"
+              className="h-10 max-w-[320px] text-[14px]"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-[13px] text-[var(--text-2)]">
+            <input
+              type="checkbox"
+              checked={alertWhatsApp}
+              onChange={(e) => {
+                setAlertWhatsApp(e.target.checked);
+                setAlertSaved(false);
+              }}
+            />
+            Send handoff alerts on WhatsApp (owners and admins)
+          </label>
+          {alertError && (
+            <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">
+              {alertError}
+            </p>
+          )}
+          {alertSaved && <p className="text-[13px] text-[var(--text-2)]">Alerts saved.</p>}
+          <div>
+            <Button type="submit" size="sm" variant="secondary" disabled={alertBusy || !me}>
+              {alertBusy ? "Saving…" : "Save alerts"}
+            </Button>
+          </div>
+        </form>
+      </section>
     </div>
   );
 }

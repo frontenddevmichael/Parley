@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
-- Last completed task: T5.6 leads list, CSV export, Google Sheets sync.
-- Working on: T5.7 owner WhatsApp alerts.
+- Last completed task: T5.7 owner WhatsApp alerts.
+- Working on: G5 gate (needs human approval). Live WhatsApp and Paystack checks wait on B5/B6 keys.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -54,6 +54,16 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - UI: `/app/bots/:botId/sandbox` (chat bubbles, persona/language selectors, source chips, inspector, Wrong? flows, test cases), `/interview` (question, chips, coverage), `/personality` (tone, languages, greeting/sign-off, proactivity), `/rules` (avoid topics, escalate-on phrases, business hours, after-hours message). Sidebar links enabled.
 - QA: `qa/phase2-shots.mjs` saved 7 PNGs in `docs/qa/T2/`; viewed sandbox (plain AI-not-configured message), interview, personality, rules, dark mobile sandbox.
 - T2.3 (2026-12-19): added `convex/lib/promptWrap.ts`; `wrapCustomerMessage`, `wrapFacts`, `wrapSourceText`, and the interview answer wrap now strip nested open/close tags before fencing. `tests/phase2-injection.test.ts` covers fake closing tags, forced handoff on injected refund text, unseen-amount post-check on injected answer, answer-prompt rule order, and a fetch-mocked source extraction that keeps the injected page in one data block and saves only pending facts. Final check: 8 files, 71 tests pass; build passes; Convex deployed.
+
+### T5.7 Owner WhatsApp alerts (2026-12-20)
+- `convex/lib/whatsapp.ts`: `normalizeOwnerPhone` converts local Nigerian numbers (`080…`) and international numbers to WhatsApp digits and rejects bad input.
+- `convex/ownerAlertsInternal.ts`: `alertContext` returns workspace name, owner/admin alert recipients with their `notify` prefs and WhatsApp number, and the first connected WhatsApp channel + encrypted secret; `createInApp`; `recordFailure` (`systemEvents`, scope `owner.alerts`, level warn).
+- `convex/ownerAlerts.ts`: `notifyHandoff` internal action. Always creates in-app notifications for owners/admins who allow them. Sends the approved WhatsApp template (`WHATSAPP_OWNER_TEMPLATE`, optional `WHATSAPP_OWNER_TEMPLATE_LANG`, default `en_US`) with three body values: workspace name, question, and inbox link, to owners/admins with WhatsApp alerts on and a phone number. If no WhatsApp message is delivered (template missing, channel or keys missing, Meta error), it calls `handoffEmail.sendHandoffEmail`; in-app stays as the final fallback.
+- Handoff call sites in `convex/answer.ts` and `convex/widget.ts` now use `ownerAlerts.notifyHandoff`, with `answerInternal.notifyOwners` as a catch fallback.
+- `convex/users.ts`: `updateNotify` mutation saves WhatsApp number and `email`/`whatsapp`/`inApp` prefs for the signed-in user; validates phone; requires a number before WhatsApp alerts can be enabled; clears the number when empty. `me` now returns `whatsappNumber`.
+- Channels screen has a "Your owner alerts" card with phone input, WhatsApp toggle, and Save alerts button. `.env.example` lists `WHATSAPP_OWNER_TEMPLATE` and `WHATSAPP_OWNER_TEMPLATE_LANG`.
+- QA: `qa/owner-alerts-shots.mjs` saved `docs/qa/T5.7/owner-alerts-light-desktop.png` and `owner-alerts-dark-mobile.png`. Viewed both: the card renders in light desktop and dark mobile.
+- Verify: `npx convex dev --once` → Convex functions ready (7.68s); `npm run check` → 11 files, 134 tests passed, 0 errors; `npm run build` passed. New tests (6): `normalizeOwnerPhone`; template send payload + in-app notification + no email; template-missing email fallback; all-keys-missing in-app fallback; Meta rejection logs warning + email fallback; `users.updateNotify` authz, validation, save, clear. Not done: live Meta template send (needs approved template and B5), live Resend email (needs B2), and clicking Save alerts in the browser.
 
 ### T5.6 Leads list, CSV export, Google Sheets sync (2026-12-20)
 - `convex/lib/csv.ts`: `buildLeadsCsv` with header row and CSV escaping (quotes, commas, newlines).

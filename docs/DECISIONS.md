@@ -59,6 +59,11 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
 
+## 2026-12-20, Phase 5 owner alerts
+- **Owner WhatsApp alerts are template-only** through `WHATSAPP_OWNER_TEMPLATE` (and optional `WHATSAPP_OWNER_TEMPLATE_LANG`, default `en_US`) with body values `[workspace name, question, inbox link]`. A free-form message cannot start a business-initiated WhatsApp chat, so no template means no WhatsApp send.
+- **Fallback order for handoff alerts:** in-app notification always (per `notify.inApp`), then WhatsApp template to opted-in owners/admins with a number, then email through `handoffEmail.sendHandoffEmail` when any opted-in owner did not get WhatsApp (missing template, missing keys/channel, or Meta error). Meta errors also write a `systemEvents` warning with scope `owner.alerts`.
+- **Owner alert settings live on the Channels screen's "Your owner alerts" card** for now, because the full Settings screen arrives in Phase 6. `users.updateNotify` stores the per-user number and prefs.
+
 ## 2026-12-20, Phase 5 leads
 - **Google Sheets sync uses a Google Apps Script web app webhook** (`https://script.google.com/macros/s/<id>/exec`), stored encrypted in `channelSecrets` with `ownerRef: "sheets"`. This avoids a Google OAuth client and service account for v1; the UI explains how to deploy the web app. `syncToSheet` POSTs `{ source: "parley", syncedAt, rows }` and sets `syncedToSheetAt` only after the webhook returns 2xx.
 - **Lead rows include the conversation's first customer message, bot name, and conversation status**; the Leads table status column mirrors the inbox status chip (Needs you, You, Resolved, Open). `syncedToSheetAt` appears as a small "Synced" marker.
