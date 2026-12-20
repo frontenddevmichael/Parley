@@ -59,6 +59,11 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
 
+## 2026-12-20, Phase 5 catalog
+- **Each product keeps one mirrored confirmed fact in `facts` (`category: "products"`, `origin: "manual"`) linked by `products.factId`.** Upsert updates the same fact's statement (clearing its embedding so it re-embeds) or creates it when missing; remove deletes the product and its fact. Statement format: `<name> costs ₦X. <description>` or `<name> is currently unavailable. <description>`.
+- **Catalog prices are entered in Naira and stored as integer kobo**; the form accepts `2500` or `2500.50` and rejects other input. Product image upload uses Convex storage with a 5 MB image-only guard on the client.
+- **Catalog responsive layout**: table on `sm` and up, stacked cards on phones. There is still no border; the table uses tonal spacing only.
+
 ## 2026-12-20, Phase 5 connect
 - **Connect uses Meta Embedded Signup with a server-side code exchange.** The browser loads the Facebook JS SDK (`connect.facebook.net/en_US/sdk.js`) only on the Channels screen when config exists, runs `FB.login` with the config ID, reads `phone_number_id` from the `WA_EMBEDDED_SIGNUP` message event, and calls the `channels/whatsapp.connect` action; the action exchanges the code with `META_APP_SECRET` and stores the encrypted token.
 - **Platform config for WhatsApp**: `META_APP_ID`, `META_APP_SECRET`, `META_APP_CONFIG_ID`, `META_VERIFY_TOKEN`, `ENCRYPTION_KEY` (optional `META_GRAPH_VERSION`). Missing names are returned by the `overview` query (never values); the card shows "Not configured" and Connect is disabled until they exist.

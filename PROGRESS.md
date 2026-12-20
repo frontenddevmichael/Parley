@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
-- Last completed task: T5.3 WhatsApp embedded signup connect flow.
-- Working on: T5.4 catalog screen and product → fact mirroring.
+- Last completed task: T5.4 catalog screen and product → fact mirroring.
+- Working on: T5.5 Paystack payment links.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -54,6 +54,12 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - UI: `/app/bots/:botId/sandbox` (chat bubbles, persona/language selectors, source chips, inspector, Wrong? flows, test cases), `/interview` (question, chips, coverage), `/personality` (tone, languages, greeting/sign-off, proactivity), `/rules` (avoid topics, escalate-on phrases, business hours, after-hours message). Sidebar links enabled.
 - QA: `qa/phase2-shots.mjs` saved 7 PNGs in `docs/qa/T2/`; viewed sandbox (plain AI-not-configured message), interview, personality, rules, dark mobile sandbox.
 - T2.3 (2026-12-19): added `convex/lib/promptWrap.ts`; `wrapCustomerMessage`, `wrapFacts`, `wrapSourceText`, and the interview answer wrap now strip nested open/close tags before fencing. `tests/phase2-injection.test.ts` covers fake closing tags, forced handoff on injected refund text, unseen-amount post-check on injected answer, answer-prompt rule order, and a fetch-mocked source extraction that keeps the injected page in one data block and saves only pending facts. Final check: 8 files, 71 tests pass; build passes; Convex deployed.
+
+### T5.4 Catalog screen and product → fact mirroring (2026-12-20)
+- `convex/products.ts`: `list` query (viewer authz, image URLs via storage), `generateImageUploadUrl`, `upsert` mutation (editor authz, validates name/price kobo/description, creates or updates a confirmed `products` fact, clears embedding for re-embed, logs `product.created`/`product.updated`), `remove` mutation (deletes the product and its mirrored fact, logs `product.removed`). Cross-bot product ids are rejected.
+- Catalog screen at `/app/bots/:botId/catalog`: inline add/edit form (name, price in Naira, availability, description, image upload/remove), product table on desktop, stacked cards on mobile, empty state, Confirmed fact link, Edit and Remove actions, viewer read-only state. Added Catalog link to the bot sidebar and route in `App.tsx`.
+- QA: `node qa/catalog-shots.mjs` added a product via `products.upsert`, saved `docs/qa/T5.4/catalog-{light,dark}-desktop.png` and `catalog-light-mobile.png`, then removed the product. Viewed dark desktop and light mobile: card layout, Naira price, Available chip, Confirmed fact link and Add product button render correctly.
+- Verify: `npx convex dev --once` → Convex functions ready (8.37s); `npm run check` → 11 files, 119 tests passed, 0 errors; `npm run build` passed. New tests in `tests/phase5.test.ts` (3): upsert creates fact, edit updates same fact, remove deletes both, authz + validation + cross-workspace product denial. Not done: image upload path exercised only by code review, not clicked in the browser.
 
 ### T5.3 WhatsApp embedded signup connect flow (2026-12-20)
 - `convex/channels/whatsapp.ts`: `overview` query (viewer authz, channel state, last WhatsApp activity, missing config names, non-secret `appId`/`configId`), `connect` action (editor authz, checks `META_APP_ID`, `META_APP_SECRET`, `META_APP_CONFIG_ID`, `META_VERIFY_TOKEN`, `ENCRYPTION_KEY`; exchanges code, reads phone profile, encrypts token, stores `connected`), `disconnect` mutation (editor authz, sets `disconnected`, deletes `channelSecrets` row, logs activity).

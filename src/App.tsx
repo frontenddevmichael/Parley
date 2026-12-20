@@ -12,6 +12,7 @@ import { Sandbox } from "./features/sandbox/Sandbox";
 import { Interview } from "./features/interview/Interview";
 import { Personality } from "./features/settings/Personality";
 import { Rules } from "./features/settings/Rules";
+import { Catalog } from "./features/settings/Catalog";
 import { Inbox } from "./features/inbox/Inbox";
 import { Unanswered } from "./features/unanswered/Unanswered";
 import { WidgetCustomizer } from "./features/widget/WidgetCustomizer";
@@ -73,6 +74,7 @@ export default function App() {
           <Route path="bots/:botId/interview" element={<Interview />} />
           <Route path="bots/:botId/personality" element={<Personality />} />
           <Route path="bots/:botId/rules" element={<Rules />} />
+          <Route path="bots/:botId/catalog" element={<Catalog />} />
           <Route path="bots/:botId/widget" element={<WidgetCustomizer />} />
           <Route path="bots/:botId/channels" element={<Channels />} />
           <Route path="inbox" element={<Inbox />} />

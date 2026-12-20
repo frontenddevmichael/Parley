@@ -726,3 +726,132 @@ describe("phase 5: WhatsApp connect flow", () => {
     expect(ingest.status).toBe("no_channel");
   });
 });
+
+describe("phase 5: catalog and product fact mirroring", () => {
+  async function seedCatalogBot(t: ReturnType<typeof setup>) {
+    const owner = await createUser(t, "amaka@example.com");
+    const workspaceId = await createWorkspaceFor(t, owner, "Maison Ola");
+    const botId = await asUser(t, owner).mutation(api.bots.create, {
+      workspaceId: workspaceId as never,
+      name: "Shop assistant",
+    });
+    return { owner, workspaceId, botId };
+  }
+
+  test("upsert creates a product with a confirmed mirrored fact and updates both on edit", async () => {
+    const t = setup();
+    const { owner, botId } = await seedCatalogBot(t);
+    const created = await asUser(t, owner).mutation(api.products.upsert, {
+      botId, name: "Ankara wrap dress", priceKobo: 2_500_000, available: true,
+      description: "Sizes 8 to 16, cotton wax print.",
+    });
+    const first = await t.run(async (ctx) => ({
+      product: await ctx.db.get(created.productId),
+      facts: await ctx.db.query("facts").collect(),
+      activity: await ctx.db.query("activity").collect(),
+    }));
+    expect(first.product).toMatchObject({
+      name: "Ankara wrap dress",
+      priceKobo: 2_500_000,
+      available: true,
+      description: "Sizes 8 to 16, cotton wax print.",
+    });
+    expect(first.facts).toHaveLength(1);
+    expect(first.facts[0]).toMatchObject({
+      _id: (first.product as { factId: string }).factId,
+      botId,
+      category: "products",
+      status: "confirmed",
+      origin: "manual",
+      statement: "Ankara wrap dress costs ₦25,000. Sizes 8 to 16, cotton wax print.",
+    });
+    expect(first.activity.some((a) => a.action === "product.created")).toBe(true);
+
+    await asUser(t, owner).mutation(api.products.upsert, {
+      productId: created.productId,
+      botId,
+      name: "Ankara wrap dress",
+      priceKobo: 3_000_000,
+      available: false,
+    });
+    const second = await t.run(async (ctx) => ({
+      product: await ctx.db.get(created.productId),
+      facts: await ctx.db.query("facts").collect(),
+      activity: await ctx.db.query("activity").collect(),
+    }));
+    expect(second.product).toMatchObject({ priceKobo: 3_000_000, available: false });
+    expect(second.facts).toHaveLength(1);
+    expect(second.facts[0]).toMatchObject({
+      statement: "Ankara wrap dress is currently unavailable.",
+      status: "confirmed",
+    });
+    expect(second.activity.some((a) => a.action === "product.updated")).toBe(true);
+
+    const listed = await asUser(t, owner).query(api.products.list, { botId });
+    expect(listed.role).toBe("owner");
+    expect(listed.products).toHaveLength(1);
+    expect(listed.products[0]).toMatchObject({
+      name: "Ankara wrap dress",
+      priceKobo: 3_000_000,
+      available: false,
+    });
+  });
+
+  test("remove deletes the product and its mirrored confirmed fact", async () => {
+    const t = setup();
+    const { owner, botId } = await seedCatalogBot(t);
+    const { productId } = await asUser(t, owner).mutation(api.products.upsert, {
+      botId, name: "Shea butter 250g", priceKobo: 450_000, available: true,
+    });
+    const removed = await asUser(t, owner).mutation(api.products.remove, { productId });
+    expect(removed.removed).toBe(true);
+    const counts = await t.run(async (ctx) => ({
+      products: (await ctx.db.query("products").collect()).length,
+      facts: (await ctx.db.query("facts").collect()).length,
+      activity: await ctx.db.query("activity").collect(),
+    }));
+    expect(counts.products).toBe(0);
+    expect(counts.facts).toBe(0);
+    expect(counts.activity.some((a) => a.action === "product.removed")).toBe(true);
+  });
+
+  test("catalog functions enforce workspace authz and validate input", async () => {
+    const t = setup();
+    const { owner, workspaceId, botId } = await seedCatalogBot(t);
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    const outsider = await createUser(t, "bob@example.com");
+
+    await expect(asUser(t, viewer).query(api.products.list, { botId })).resolves.toMatchObject({ role: "viewer" });
+    await expect(
+      asUser(t, viewer).mutation(api.products.upsert, {
+        botId, name: "No", priceKobo: 100, available: true,
+      }),
+    ).rejects.toThrow(/permission/);
+    await expect(asUser(t, outsider).query(api.products.list, { botId })).rejects.toThrow(/access/);
+    await expect(asUser(t, outsider).mutation(api.products.generateImageUploadUrl, { botId })).rejects.toThrow(/access/);
+
+    await expect(
+      asUser(t, owner).mutation(api.products.upsert, { botId, name: "  ", priceKobo: 100, available: true }),
+    ).rejects.toThrow(/product name/);
+    await expect(
+      asUser(t, owner).mutation(api.products.upsert, { botId, name: "Bag", priceKobo: -5, available: true }),
+    ).rejects.toThrow(/price/);
+    await expect(
+      asUser(t, owner).mutation(api.products.upsert, { botId, name: "Bag", priceKobo: 10.5, available: true }),
+    ).rejects.toThrow(/price/);
+
+    const other = await seedCatalogBot(t);
+    const { productId } = await asUser(t, other.owner).mutation(api.products.upsert, {
+      botId: other.botId, name: "Other workspace bag", priceKobo: 500_000, available: true,
+    });
+    await expect(
+      asUser(t, owner).mutation(api.products.upsert, {
+        botId, productId: productId as never, name: "Hijack", priceKobo: 100, available: true,
+      }),
+    ).rejects.toThrow(/Product not found/);
+    await expect(
+      asUser(t, owner).mutation(api.products.remove, { productId: productId as never }),
+    ).rejects.toThrow(/access|Product not found/);
+  });
+});

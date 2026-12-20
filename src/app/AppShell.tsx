@@ -191,6 +191,7 @@ export function AppShell() {
     if (path.endsWith("/interview")) return "Interview";
     if (path.endsWith("/personality")) return "Personality";
     if (path.endsWith("/rules")) return "Rules";
+    if (path.endsWith("/catalog")) return "Catalog";
     if (path.endsWith("/widget")) return "Widget";
     if (path.endsWith("/channels")) return "Channels";
     if (path.endsWith("/sources/new")) return "Add sources";
@@ -419,6 +420,9 @@ export function AppShell() {
                         </Link>
                         <Link to={`/app/bots/${bot._id}/rules`} className={cn("flex items-center gap-2 rounded-[var(--r-xs)] px-2 py-1.5 text-[13px] hover:bg-[var(--bg-surface-2)]", location.pathname === `/app/bots/${bot._id}/rules` ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]" : "text-[var(--text-2)]")}>
                           <ListChecks size={15} aria-hidden="true" />                          Rules
+                        </Link>
+                        <Link to={`/app/bots/${bot._id}/catalog`} className={cn("flex items-center gap-2 rounded-[var(--r-xs)] px-2 py-1.5 text-[13px] hover:bg-[var(--bg-surface-2)]", location.pathname === `/app/bots/${bot._id}/catalog` ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]" : "text-[var(--text-2)]")}>
+                          <LayoutGrid size={15} aria-hidden="true" />                          Catalog
                         </Link>
                         <Link to={`/app/bots/${bot._id}/widget`} className={cn("flex items-center gap-2 rounded-[var(--r-xs)] px-2 py-1.5 text-[13px] hover:bg-[var(--bg-surface-2)]", location.pathname === `/app/bots/${bot._id}/widget` ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]" : "text-[var(--text-2)]")}>
                           <Browser size={15} aria-hidden="true" />                          Widget
