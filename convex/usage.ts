@@ -3,6 +3,7 @@ import { internalMutation, internalQuery, query } from "./_generated/server";
 
 import { requireMember } from "./lib/authz";
 import { periodKey } from "./lib/format";
+import { checkLimit, type LimitMetric } from "./lib/limits";
 
 export const forWorkspace = query({
   args: { workspaceId: v.id("workspaces") },
@@ -17,12 +18,22 @@ export const forWorkspace = query({
       .query("plans")
       .withIndex("by_key", (q) => q.eq("key", workspace.plan))
       .unique();
+    const bots = await ctx.db
+      .query("bots")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+      .collect();
+    const members = await ctx.db
+      .query("memberships")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+      .collect();
     return {
       period,
       conversations: usage?.conversations ?? 0,
       pagesCrawled: usage?.pagesCrawled ?? 0,
       tokensIn: usage?.tokensIn ?? 0,
       tokensOut: usage?.tokensOut ?? 0,
+      bots: bots.length,
+      members: members.length,
       planKey: workspace.plan,
       planName: plan?.name ?? workspace.plan,
       limits: plan?.limits ?? null,
@@ -30,27 +41,30 @@ export const forWorkspace = query({
   },
 });
 
+const metricValidator = v.union(
+  v.literal("conversations"),
+  v.literal("pagesCrawled"),
+  v.literal("bots"),
+  v.literal("members"),
+);
+
 export const check = internalQuery({
   args: {
     workspaceId: v.id("workspaces"),
-    metric: v.union(v.literal("conversations"), v.literal("pagesCrawled")),
+    metric: metricValidator,
   },
   handler: async (ctx, args) => {
-    const workspace = await ctx.db.get(args.workspaceId);
-    if (!workspace) return { allowed: false, used: 0, limit: 0 };
-    const plan = await ctx.db
-      .query("plans")
-      .withIndex("by_key", (q) => q.eq("key", workspace.plan))
-      .unique();
-    const period = periodKey(Date.now(), workspace.timezone);
-    const usage = await ctx.db
-      .query("usage")
-      .withIndex("by_workspace_period", (q) => q.eq("workspaceId", args.workspaceId).eq("period", period))
-      .unique();
-    const limit =
-      args.metric === "conversations" ? (plan?.limits.conversations ?? 50) : (plan?.limits.pages ?? 25);
-    const used = args.metric === "conversations" ? (usage?.conversations ?? 0) : (usage?.pagesCrawled ?? 0);
-    return { allowed: used < limit, used, limit };
+    const result = await checkLimit(
+      ctx,
+      args.workspaceId,
+      args.metric as LimitMetric,
+    );
+    return {
+      allowed: result.allowed,
+      used: result.used,
+      limit: result.limit,
+      message: result.message,
+    };
   },
 });
 

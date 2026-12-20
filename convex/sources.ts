@@ -10,6 +10,7 @@ async function scheduleIngest(ctx: MutationCtx, sourceId: Id<"sources">) {
   await ctx.scheduler.runAfter(0, internal.sources.run, { sourceId });
 }
 import { requireBotAccess } from "./lib/authz";
+import { checkLimit } from "./lib/limits";
 
 async function markSourcesAdded(ctx: MutationCtx, workspaceId: Id<"workspaces">) {
   const workspace = await ctx.db.get(workspaceId);
@@ -72,6 +73,10 @@ export const createUrl = mutation({
       throw new Error("Enter a full website address, like yourshop.com.");
     }
     if (!parsed.hostname.includes(".")) throw new Error("Enter a full website address, like yourshop.com.");
+    const pageLimit = await checkLimit(ctx, bot.workspaceId, "pagesCrawled");
+    if (!pageLimit.allowed) {
+      throw new Error(pageLimit.message ?? "Your plan's page limit is reached. Upgrade in Billing to crawl more pages.");
+    }
     const title = parsed.hostname.replace(/^www\./, "");
     const sourceId = await ctx.db.insert("sources", {
       botId: bot._id,
@@ -189,6 +194,12 @@ export const refresh = mutation({
     await requireBotAccess(ctx, source.botId, "editor");
     if (source.kind === "interview" || source.kind === "learned") {
       throw new Error("This source comes from conversations or the interview and cannot be refreshed.");
+    }
+    if (source.kind === "url") {
+      const pageLimit = await checkLimit(ctx, source.workspaceId, "pagesCrawled");
+      if (!pageLimit.allowed) {
+        throw new Error(pageLimit.message ?? "Your plan's page limit is reached. Upgrade in Billing to crawl more pages.");
+      }
     }
     await ctx.db.patch(source._id, {
       status: "queued",

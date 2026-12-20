@@ -136,7 +136,22 @@ export const extractSource = internalAction({
 
     if (source.kind === "url") {
       if (!source.url) throw new Error("This source has no address.");
+      const pageLimit: { allowed: boolean; used: number; limit: number; message: string | null } =
+        await ctx.runQuery(internal.usage.check, {
+          workspaceId: source.workspaceId,
+          metric: "pagesCrawled",
+        });
+      if (!pageLimit.allowed) {
+        throw new Error(
+          pageLimit.message ??
+            "Your plan's page limit is reached. Upgrade in Billing to crawl more pages.",
+        );
+      }
       const page = await readUrl(source.url);
+      await ctx.runMutation(internal.usage.increment, {
+        workspaceId: source.workspaceId,
+        pagesCrawled: 1,
+      });
       text = page.text;
       contentHash = page.hash;
       pageCount = 1;

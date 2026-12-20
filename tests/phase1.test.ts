@@ -55,6 +55,10 @@ describe("bots, sources, facts, conflicts, activity", () => {
     const bot = await t.run(async (ctx) => ctx.db.get(botId as never));
     expect(bot).toMatchObject({ name: "Maison Ola Assistant", status: "draft" });
     expect((bot as { publicKey: string }).publicKey).toMatch(/^pk_[0-9a-f]{32}$/);
+    // The free plan allows one bot; upgrade the test workspace before adding a second.
+    await t.run(async (ctx) => {
+      await ctx.db.patch(workspaceId as never, { plan: "starter" });
+    });
     const second = await asUser(t, owner).mutation(api.bots.create, {
       workspaceId: workspaceId as never,
       name: "Second bot",

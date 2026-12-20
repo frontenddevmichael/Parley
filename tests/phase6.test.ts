@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { periodKey } from "../convex/lib/format";
+import { limitFor, limitMessage } from "../convex/lib/limits";
 import { parsePaystackSubscriptionEvent } from "../convex/lib/paystack";
 import { addMember, asUser, createUser, createWorkspaceFor, setup } from "./helpers";
 
@@ -331,5 +333,183 @@ describe("phase 6: billing backend", () => {
       }),
     ).toBeNull();
     expect(parsePaystackSubscriptionEvent(null)).toBeNull();
+  });
+});
+
+describe("phase 6: usage meters and plan limits", () => {
+  test("bot creation refuses at the free limit and works after an upgrade, then downgrade lowers the limit at once", async () => {
+    const t = setup();
+    await seedPlans(t);
+    const owner = await createUser(t, "amaka@example.com");
+    const workspaceId = await createWorkspaceFor(t, owner, "Maison Ola");
+    const wsId = workspaceId as Id<"workspaces">;
+
+    const first = await asUser(t, owner).mutation(api.bots.create, {
+      workspaceId: wsId,
+      name: "First bot",
+    });
+    expect(first).toBeTruthy();
+    const atFreeCap = await t.query(internal.usage.check, {
+      workspaceId: wsId,
+      metric: "bots",
+    });
+    expect(atFreeCap).toMatchObject({ allowed: false, used: 1, limit: 1 });
+    expect(atFreeCap.message).toMatch(/plan includes 1 bot/);
+    expect(atFreeCap.message).toMatch(/Upgrade in Billing/);
+    await expect(
+      asUser(t, owner).mutation(api.bots.create, { workspaceId: wsId, name: "Second bot" }),
+    ).rejects.toThrow(/plan includes 1 bot/);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(wsId, { plan: "starter" });
+    });
+    const afterUpgrade = await t.query(internal.usage.check, {
+      workspaceId: wsId,
+      metric: "bots",
+    });
+    expect(afterUpgrade).toMatchObject({ allowed: true, used: 1, limit: 2, message: null });
+    const second = await asUser(t, owner).mutation(api.bots.create, {
+      workspaceId: wsId,
+      name: "Second bot",
+    });
+    expect(second).toBeTruthy();
+    const atStarterCap = await t.query(internal.usage.check, {
+      workspaceId: wsId,
+      metric: "bots",
+    });
+    expect(atStarterCap).toMatchObject({ allowed: false, used: 2, limit: 2 });
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(wsId, { plan: "free" });
+    });
+    const afterDowngrade = await t.query(internal.usage.check, {
+      workspaceId: wsId,
+      metric: "bots",
+    });
+    expect(afterDowngrade).toMatchObject({ allowed: false, used: 2, limit: 1 });
+    await expect(
+      asUser(t, owner).mutation(api.bots.create, { workspaceId: wsId, name: "Third bot" }),
+    ).rejects.toThrow(/plan includes 1 bot/);
+  });
+
+  test("page crawling stops at the plan page limit and counts each crawled page", async () => {
+    const t = setup();
+    await seedPlans(t);
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "");
+    vi.stubEnv("EXTRACT_MODEL", "");
+    const owner = await createUser(t, "amaka@example.com");
+    const workspaceId = await createWorkspaceFor(t, owner, "Maison Ola");
+    const wsId = workspaceId as Id<"workspaces">;
+    const botId = await asUser(t, owner).mutation(api.bots.create, {
+      workspaceId: wsId,
+      name: "Shop assistant",
+    });
+
+    const setPages = async (n: number) => {
+      await t.run(async (ctx) => {
+        const workspace = await ctx.db.get(wsId);
+        const period = periodKey(Date.now(), workspace?.timezone ?? "Africa/Lagos");
+        const existing = await ctx.db
+          .query("usage")
+          .withIndex("by_workspace_period", (q) => q.eq("workspaceId", wsId).eq("period", period))
+          .unique();
+        if (existing) await ctx.db.patch(existing._id, { pagesCrawled: n });
+        else {
+          await ctx.db.insert("usage", {
+            workspaceId: wsId,
+            period,
+            conversations: 0,
+            pagesCrawled: n,
+            tokensIn: 0,
+            tokensOut: 0,
+          });
+        }
+      });
+    };
+
+    await setPages(25);
+    await expect(
+      asUser(t, owner).mutation(api.sources.createUrl, {
+        botId: botId as never,
+        url: "https://shop.example/prices",
+      }),
+    ).rejects.toThrow(/crawled pages/);
+
+    await setPages(24);
+    const sourceId = await asUser(t, owner).mutation(api.sources.createUrl, {
+      botId: botId as never,
+      url: "https://shop.example/prices",
+    });
+    await setPages(25);
+    const blockedFetch = vi.fn();
+    vi.stubGlobal("fetch", blockedFetch);
+    await expect(
+      t.action(internal.ingest.extract.extractSource, { sourceId }),
+    ).rejects.toThrow(/crawled pages/);
+    expect(blockedFetch).not.toHaveBeenCalled();
+
+    await setPages(24);
+    const html = `<html><body><p>${`Delivery within Lagos costs ₦2,500 and takes two working days. `.repeat(4)}</p></body></html>`;
+    const okFetch = vi.fn(
+      async () => new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+    );
+    vi.stubGlobal("fetch", okFetch);
+    await expect(
+      t.action(internal.ingest.extract.extractSource, { sourceId }),
+    ).rejects.toThrow(/AI is not configured/i);
+    expect(okFetch).toHaveBeenCalledTimes(1);
+    const after = await t.query(internal.usage.check, {
+      workspaceId: wsId,
+      metric: "pagesCrawled",
+    });
+    expect(after).toMatchObject({ allowed: false, used: 25, limit: 25 });
+  });
+
+  test("member limit check refuses invites over the cap and tracks live counts", async () => {
+    const t = setup();
+    await seedPlans(t);
+    const owner = await createUser(t, "amaka@example.com");
+    const workspaceId = await createWorkspaceFor(t, owner, "Maison Ola");
+    const wsId = workspaceId as Id<"workspaces">;
+
+    const before = await asUser(t, owner).query(api.usage.forWorkspace, { workspaceId: wsId });
+    expect(before).toMatchObject({ bots: 0, members: 1 });
+    expect(before.limits).toMatchObject({ bots: 1, members: 2 });
+    const allowed = await t.query(internal.usage.check, {
+      workspaceId: wsId,
+      metric: "members",
+    });
+    expect(allowed).toMatchObject({ allowed: true, used: 1, limit: 2, message: null });
+
+    const second = await createUser(t, "tunde@example.com");
+    await addMember(t, workspaceId, second, "editor");
+    const capped = await t.query(internal.usage.check, {
+      workspaceId: wsId,
+      metric: "members",
+    });
+    expect(capped).toMatchObject({ allowed: false, used: 2, limit: 2 });
+    expect(capped.message).toMatch(/plan includes 2 team members/);
+
+    await t.run(async (ctx) => {
+      await ctx.db.patch(wsId, { plan: "growth" });
+    });
+    const upgraded = await t.query(internal.usage.check, {
+      workspaceId: wsId,
+      metric: "members",
+    });
+    expect(upgraded).toMatchObject({ allowed: true, used: 2, limit: 10, message: null });
+  });
+
+  test("limit helpers fall back to free defaults and build clear messages", () => {
+    expect(limitFor(null, "conversations")).toBe(50);
+    expect(limitFor(null, "pagesCrawled")).toBe(25);
+    expect(limitFor(null, "bots")).toBe(1);
+    expect(limitFor(null, "members")).toBe(2);
+    expect(limitFor({ limits: { conversations: 500, pages: 100, bots: 2, members: 4 } }, "bots")).toBe(2);
+    expect(limitMessage("conversations", 50)).toMatch(/50 conversations/);
+    expect(limitMessage("pagesCrawled", 25)).toMatch(/25 crawled pages/);
+    expect(limitMessage("bots", 1)).toMatch(/1 bot\./);
+    expect(limitMessage("members", 2)).toMatch(/2 team members/);
   });
 });

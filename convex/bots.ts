@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireBotAccess, requireMember } from "./lib/authz";
+import { checkLimit } from "./lib/limits";
 import { factCategoryValidator } from "./lib/validators";
 
 function generatePublicKey(): string {
@@ -22,6 +23,10 @@ export const create = mutation({
     const name = args.name.trim();
     if (!name) throw new Error("Give the bot a name.");
     if (name.length > 80) throw new Error("Use 80 characters or fewer.");
+    const botLimit = await checkLimit(ctx, args.workspaceId, "bots");
+    if (!botLimit.allowed) {
+      throw new Error(botLimit.message ?? "Your plan's bot limit is reached. Upgrade in Billing to add more.");
+    }
     const botId = await ctx.db.insert("bots", {
       workspaceId: args.workspaceId,
       name,

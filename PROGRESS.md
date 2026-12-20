@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
-- Last completed task: T6.1 billing backend.
-- Working on: T6.2 usage meters and limit enforcement states.
+- Last completed task: T6.2 usage meters and limit enforcement states.
+- Working on: T6.3 Billing screen.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -18,6 +18,13 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - [ ] Set `ENCRYPTION_KEY` (32 bytes, base64) on the dev deployment (B4). Needed before channel secrets (Phase 1/5).
 - [ ] Set `ANTHROPIC_API_KEY`, `EMBEDDINGS_API_KEY`, `EMBEDDINGS_MODEL`, `EMBEDDINGS_API_URL`, `ANSWER_MODEL`, `EXTRACT_MODEL` (B3). Needed now for live Phase 1/2 checks.
 - [ ] Confirm whether docs should stay at repo root or be moved to `docs/01-...` (TASKS/AGENTS refer to `docs/`).
+
+### T6.2 Usage meters and limit enforcement states (2026-12-20)
+- `convex/lib/limits.ts`: `limitFor`, `limitMessage`, `checkLimit` for `conversations`, `pagesCrawled`, `bots`, `members`; reads the workspace plan, current-month usage or live bot/member counts, and returns `{ allowed, used, limit, message }`. Free defaults: 50 conversations, 25 pages, 1 bot, 2 members.
+- `convex/usage.ts`: `check` now accepts all four metrics and delegates to `checkLimit` (returns `message`); `forWorkspace` adds live `bots` and `members` counts for meters.
+- Limit enforcement: `bots.create` refuses over the plan bot limit with a clear upgrade message; `sources.createUrl` and `sources.refresh` refuse URL work when the page cap is reached; `extractSource` checks the page cap before fetching and increments `usage.pagesCrawled` after each successful page read. Over-cap conversations already escalate and notify owners in `answer.respond`.
+- `tests/phase1.test.ts`: the unique-public-key test upgrades its test workspace to Starter before creating a second bot, because the free plan now enforces one bot.
+- Verify: `npx convex dev --once` → Convex functions ready (7.47s); `npm run check` → 12 files, 142 tests passed, 0 errors. New tests (4) in `tests/phase6.test.ts`: bot cap refuse/upgrade/downgrade; page cap refusal at create and extract plus page count increment; member limit check with live counts and upgrade; limit helper defaults and messages. Not done: team invite mutation arrives in T6.4 using the same member limit check.
 
 ### T6.1 Billing backend (2026-12-20)
 - `convex/lib/paystack.ts`: `initializePaystackSubscription` (transaction initialize with `plan` code, amount, callback URL, metadata); `parsePaystackSubscriptionEvent` normalizes `charge.success`, `subscription.create`, `invoice.payment_failed`, `subscription.disable` and returns null for other events.

@@ -59,6 +59,11 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
 
+## 2026-12-20, Phase 6 usage limits
+- **All plan limits go through `convex/lib/limits.ts` (`checkLimit`)** so usage queries, bot creation, page crawling, and future team invites share one rule and one message style ("Your plan includes N … Upgrade in Billing to add more."). Missing plan rows fall back to free defaults.
+- **URL crawling counts pages after a successful fetch** (`usage.pagesCrawled` increments in `extractSource`) and refuses a new crawl/refresh when the current month is at `limits.pages`. A failed fetch does not consume a page.
+- **Bot cap is enforced at `bots.create`**: free plan allows 1 bot. Existing tests that need two bots upgrade their test workspace first.
+
 ## 2026-12-20, Phase 6 billing backend
 - **Paystack subscription plan codes come from env at seed time** (`PAYSTACK_PLAN_STARTER`, `PAYSTACK_PLAN_GROWTH`) because seed is the only config write path and codes only exist after the human creates plans in Paystack (B6). `billing.current` exposes `checkoutReady` so the Billing screen can show "not ready" until codes and the platform key exist.
 - **Subscription webhooks are platform-signed** (`PAYSTACK_SECRET_KEY`) and routed through `parsePaystackSubscriptionEvent`; owner payment links keep the `metadata.botId` workspace-key path. `charge.success` with workspace metadata activates the plan; `subscription.disable` moves `workspaces.plan` back to `free`; `invoice.payment_failed` sets `status: "past_due"` and keeps the plan during the grace period.
