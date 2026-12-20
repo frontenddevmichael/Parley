@@ -59,6 +59,12 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
 
+## 2026-12-20, Phase 5 connect
+- **Connect uses Meta Embedded Signup with a server-side code exchange.** The browser loads the Facebook JS SDK (`connect.facebook.net/en_US/sdk.js`) only on the Channels screen when config exists, runs `FB.login` with the config ID, reads `phone_number_id` from the `WA_EMBEDDED_SIGNUP` message event, and calls the `channels/whatsapp.connect` action; the action exchanges the code with `META_APP_SECRET` and stores the encrypted token.
+- **Platform config for WhatsApp**: `META_APP_ID`, `META_APP_SECRET`, `META_APP_CONFIG_ID`, `META_VERIFY_TOKEN`, `ENCRYPTION_KEY` (optional `META_GRAPH_VERSION`). Missing names are returned by the `overview` query (never values); the card shows "Not configured" and Connect is disabled until they exist.
+- **Connect status flow**: `markConnectPending` sets `pending`, failure writes `error` with a readable message and a `whatsapp.connect` system event, success writes `connected` with the phone number label and logs `channel.connected` activity. Reconnect updates the same channel and secret rows.
+- **Disconnect keeps the channel row** with `status: "disconnected"` and deletes the `channelSecrets` row, so webhook ingest still ignores messages for the old phone number id and the inbox reports WhatsApp as not connected.
+
 ## 2026-12-20, Phase 5 sending
 - **The 24-hour window is measured from `conversations.lastCustomerMessageAt`** (new optional schema field, set by WhatsApp ingest) instead of scanning messages. `isWithinServiceWindow` in `convex/lib/whatsapp.ts` is the single rule for both actions and the UI.
 - **Outbound replies are stored first and sent by an internal action.** `conversations.ownerReply` and `answer.respond` store the transcript row, then schedule `channels.whatsappInternal.deliverMessage`; failures write a system line in the transcript and a `systemEvents` warn. A rejected token marks the channel `error` with a readable message. Scheduling is skipped under vitest so tests stay deterministic.

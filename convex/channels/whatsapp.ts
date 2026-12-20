@@ -1,10 +1,164 @@
 import { v } from "convex/values";
 import { getAuthUserId } from "@convex-dev/auth/server";
-import { action } from "../_generated/server";
+import { action, mutation, query } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { decrypt } from "../lib/crypto";
+import type { Id } from "../_generated/dataModel";
+import { requireBotAccess } from "../lib/authz";
+import { decrypt, encrypt } from "../lib/crypto";
 import { WHATSAPP_WINDOW_CLOSED_MESSAGE, isWithinServiceWindow } from "../lib/whatsapp";
-import { buildTemplatePayload, buildTextPayload, sendWhatsAppPayload } from "./whatsappApi";
+import {
+  buildTemplatePayload,
+  buildTextPayload,
+  exchangeSignupCode,
+  fetchPhoneNumberProfile,
+  sendWhatsAppPayload,
+} from "./whatsappApi";
+
+const CONNECT_CONFIG_VARS = [
+  "META_APP_ID",
+  "META_APP_SECRET",
+  "META_APP_CONFIG_ID",
+  "META_VERIFY_TOKEN",
+  "ENCRYPTION_KEY",
+] as const;
+
+function missingConnectConfig(): string[] {
+  return CONNECT_CONFIG_VARS.filter((name) => !process.env[name]);
+}
+
+export const overview = query({
+  args: { botId: v.id("bots") },
+  handler: async (ctx, args) => {
+    const { bot, membership } = await requireBotAccess(ctx, args.botId, "viewer");
+    const channel = (
+      await ctx.db
+        .query("channels")
+        .withIndex("by_bot", (q) => q.eq("botId", args.botId))
+        .collect()
+    ).find((row) => row.kind === "whatsapp");
+    const recent = await ctx.db
+      .query("conversations")
+      .withIndex("by_workspace_lastMessage", (q) => q.eq("workspaceId", bot.workspaceId))
+      .order("desc")
+      .take(50);
+    const lastConversation = recent.find(
+      (row) => row.botId === args.botId && row.channel === "whatsapp",
+    );
+    const missing = missingConnectConfig();
+    return {
+      role: membership.role,
+      channel: channel
+        ? {
+            status: channel.status,
+            displayName: channel.displayName ?? null,
+            phoneNumberId: channel.externalAccountId || null,
+            error: channel.error ?? null,
+          }
+        : null,
+      lastActivityAt: lastConversation?.lastMessageAt ?? null,
+      configured: missing.length === 0,
+      missing,
+      appId: process.env.META_APP_ID ?? null,
+      configId: process.env.META_APP_CONFIG_ID ?? null,
+    };
+  },
+});
+
+export const connect = action({
+  args: { botId: v.id("bots"), code: v.string(), phoneNumberId: v.string() },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ channelId: string; displayName: string; phoneNumberId: string }> => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Sign in to continue.");
+    const code = args.code.trim();
+    if (!code) throw new Error("WhatsApp did not return an authorization code. Try again.");
+    const phoneNumberId = args.phoneNumberId.trim();
+    if (!/^\d{5,30}$/.test(phoneNumberId)) {
+      throw new Error("WhatsApp did not return a phone number. Try again.");
+    }
+    const prepared: { botId: Id<"bots">; workspaceId: Id<"workspaces"> } = await ctx.runQuery(
+      internal.channels.whatsappInternal.prepareConnect,
+      { botId: args.botId, userId },
+    );
+    const missing = missingConnectConfig();
+    if (missing.length > 0) {
+      throw new Error(
+        `WhatsApp is not configured: set ${missing.join(", ")} in the Convex deployment environment.`,
+      );
+    }
+    const channelId: Id<"channels"> = await ctx.runMutation(
+      internal.channels.whatsappInternal.markConnectPending,
+      { botId: args.botId },
+    );
+    try {
+      const token = await exchangeSignupCode({
+        appId: process.env.META_APP_ID!,
+        appSecret: process.env.META_APP_SECRET!,
+        code,
+      });
+      const profile = await fetchPhoneNumberProfile({ phoneNumberId, accessToken: token });
+      const displayName =
+        [profile.verifiedName, profile.displayPhoneNumber ? `(${profile.displayPhoneNumber})` : null]
+          .filter(Boolean)
+          .join(" ") || `WhatsApp ${phoneNumberId}`;
+      const encrypted = await encrypt(token);
+      await ctx.runMutation(internal.channels.whatsappInternal.finalizeConnect, {
+        botId: prepared.botId,
+        workspaceId: prepared.workspaceId,
+        channelId,
+        userId,
+        phoneNumberId,
+        displayName,
+        ciphertext: encrypted.ciphertext,
+        iv: encrypted.iv,
+      });
+      return { channelId, displayName, phoneNumberId };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "WhatsApp could not connect. Try again.";
+      await ctx.runMutation(internal.channels.whatsappInternal.recordConnectError, {
+        botId: args.botId,
+        message,
+      });
+      throw new Error(message);
+    }
+  },
+});
+
+export const disconnect = mutation({
+  args: { botId: v.id("bots") },
+  handler: async (ctx, args): Promise<{ disconnected: boolean }> => {
+    const { bot, membership } = await requireBotAccess(ctx, args.botId, "editor");
+    const channel = (
+      await ctx.db
+        .query("channels")
+        .withIndex("by_bot", (q) => q.eq("botId", args.botId))
+        .collect()
+    ).find((row) => row.kind === "whatsapp");
+    if (!channel) return { disconnected: false };
+    await ctx.db.patch(channel._id, { status: "disconnected", error: undefined });
+    const secrets = await ctx.db
+      .query("channelSecrets")
+      .withIndex("by_owner", (q) =>
+        q.eq("workspaceId", bot.workspaceId).eq("ownerRef", channel._id),
+      )
+      .collect();
+    for (const row of secrets) await ctx.db.delete(row._id);
+    await ctx.db.insert("activity", {
+      workspaceId: bot.workspaceId,
+      botId: bot._id,
+      actor: "owner",
+      actorUserId: membership.userId,
+      action: "channel.disconnected",
+      targetType: "channel",
+      targetId: channel._id,
+      summary: "Disconnected WhatsApp",
+    });
+    return { disconnected: true };
+  },
+});
 
 type SendContext = {
   conversationId: string;

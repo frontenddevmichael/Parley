@@ -151,6 +151,115 @@ export const ingestMessage = internalMutation({
   },
 });
 
+/** Authz check before connect runs platform calls. */
+export const prepareConnect = internalQuery({
+  args: { botId: v.id("bots"), userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const { bot } = await requireBotAccessForUser(ctx, args.botId, args.userId, "editor");
+    return { botId: bot._id, workspaceId: bot.workspaceId };
+  },
+});
+
+export const markConnectPending = internalMutation({
+  args: { botId: v.id("bots") },
+  handler: async (ctx, args): Promise<Id<"channels">> => {
+    const existing = (
+      await ctx.db
+        .query("channels")
+        .withIndex("by_bot", (q) => q.eq("botId", args.botId))
+        .collect()
+    ).find((row) => row.kind === "whatsapp");
+    if (existing) {
+      await ctx.db.patch(existing._id, { status: "pending", error: undefined });
+      return existing._id;
+    }
+    return await ctx.db.insert("channels", {
+      botId: args.botId,
+      kind: "whatsapp",
+      status: "pending",
+      externalAccountId: "",
+    });
+  },
+});
+
+export const recordConnectError = internalMutation({
+  args: { botId: v.id("bots"), message: v.string() },
+  handler: async (ctx, args) => {
+    const message = args.message.slice(0, 300);
+    const bot = await ctx.db.get(args.botId);
+    const existing = (
+      await ctx.db
+        .query("channels")
+        .withIndex("by_bot", (q) => q.eq("botId", args.botId))
+        .collect()
+    ).find((row) => row.kind === "whatsapp");
+    if (existing) {
+      await ctx.db.patch(existing._id, { status: "error", error: message });
+    } else {
+      await ctx.db.insert("channels", {
+        botId: args.botId,
+        kind: "whatsapp",
+        status: "error",
+        externalAccountId: "",
+        error: message,
+      });
+    }
+    await ctx.db.insert("systemEvents", {
+      level: "warn",
+      scope: "whatsapp.connect",
+      ...(bot ? { workspaceId: bot.workspaceId } : {}),
+      message,
+    });
+  },
+});
+
+export const finalizeConnect = internalMutation({
+  args: {
+    botId: v.id("bots"),
+    workspaceId: v.id("workspaces"),
+    channelId: v.id("channels"),
+    userId: v.id("users"),
+    phoneNumberId: v.string(),
+    displayName: v.string(),
+    ciphertext: v.string(),
+    iv: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await ctx.db.patch(args.channelId, {
+      status: "connected",
+      externalAccountId: args.phoneNumberId,
+      displayName: args.displayName,
+      error: undefined,
+    });
+    const secret = await ctx.db
+      .query("channelSecrets")
+      .withIndex("by_owner", (q) =>
+        q.eq("workspaceId", args.workspaceId).eq("ownerRef", args.channelId),
+      )
+      .first();
+    if (secret) {
+      await ctx.db.patch(secret._id, { ciphertext: args.ciphertext, iv: args.iv });
+    } else {
+      await ctx.db.insert("channelSecrets", {
+        workspaceId: args.workspaceId,
+        ownerRef: args.channelId,
+        ciphertext: args.ciphertext,
+        iv: args.iv,
+      });
+    }
+    await ctx.db.insert("activity", {
+      workspaceId: args.workspaceId,
+      botId: args.botId,
+      actor: "owner",
+      actorUserId: args.userId,
+      action: "channel.connected",
+      targetType: "channel",
+      targetId: args.channelId,
+      summary: `Connected WhatsApp (${args.displayName})`,
+    });
+  },
+});
+
 /** Context for a public send action. Enforces editor access and returns the encrypted token. */
 export const getSendContext = internalQuery({
   args: { conversationId: v.id("conversations"), userId: v.id("users") },

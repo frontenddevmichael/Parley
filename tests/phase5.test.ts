@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
-import { encrypt } from "../convex/lib/crypto";
+import { decrypt, encrypt } from "../convex/lib/crypto";
 import {
   WHATSAPP_WINDOW_CLOSED_MESSAGE,
   WHATSAPP_WINDOW_MS,
@@ -19,6 +19,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
+
+function stubWhatsAppConfig() {
+  vi.stubEnv("META_APP_ID", "app-123");
+  vi.stubEnv("META_APP_SECRET", "secret-456");
+  vi.stubEnv("META_APP_CONFIG_ID", "config-789");
+  vi.stubEnv("META_VERIFY_TOKEN", "verify-000");
+  vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+}
+
+function clearWhatsAppConfig() {
+  vi.stubEnv("META_APP_ID", "");
+  vi.stubEnv("META_APP_SECRET", "");
+  vi.stubEnv("META_APP_CONFIG_ID", "");
+  vi.stubEnv("META_VERIFY_TOKEN", "");
+  vi.stubEnv("ENCRYPTION_KEY", "");
+}
 
 function mockMetaFetch(body: unknown, status = 200) {
   const fn = vi.fn(async () =>
@@ -497,5 +513,216 @@ describe("phase 5: WhatsApp sending and 24-hour window rules", () => {
     expect(staleMessages.some((m) => m.role === "system" && /24-hour window is closed/.test(m.content))).toBe(true);
     const events = await t.run(async (ctx) => ctx.db.query("systemEvents").collect());
     expect(events.some((e) => e.scope === "whatsapp.send")).toBe(true);
+  });
+});
+
+describe("phase 5: WhatsApp connect flow", () => {
+  async function seedPlainBot(t: ReturnType<typeof setup>) {
+    const owner = await createUser(t, "amaka@example.com");
+    const workspaceId = await createWorkspaceFor(t, owner, "Maison Ola");
+    const botId = await asUser(t, owner).mutation(api.bots.create, {
+      workspaceId: workspaceId as never,
+      name: "Shop assistant",
+    });
+    return { owner, workspaceId, botId };
+  }
+
+  test("overview reports missing config, exposes non-secret IDs when ready, and requires workspace access", async () => {
+    const t = setup();
+    clearWhatsAppConfig();
+    const { owner, botId } = await seedPlainBot(t);
+    const notReady = await asUser(t, owner).query(api.channels.whatsapp.overview, { botId });
+    expect(notReady.configured).toBe(false);
+    expect(notReady.missing).toEqual(
+      expect.arrayContaining(["META_APP_ID", "META_APP_SECRET", "META_APP_CONFIG_ID", "ENCRYPTION_KEY"]),
+    );
+    expect(notReady.channel).toBeNull();
+    expect(notReady.role).toBe("owner");
+
+    stubWhatsAppConfig();
+    const ready = await asUser(t, owner).query(api.channels.whatsapp.overview, { botId });
+    expect(ready.configured).toBe(true);
+    expect(ready.missing).toEqual([]);
+    expect(ready.appId).toBe("app-123");
+    expect(ready.configId).toBe("config-789");
+    expect(ready.lastActivityAt).toBeNull();
+
+    const outsider = await createUser(t, "bob@example.com");
+    await expect(
+      asUser(t, outsider).query(api.channels.whatsapp.overview, { botId }),
+    ).rejects.toThrow(/access/);
+  });
+
+  test("connect refuses when not configured and writes no channel", async () => {
+    const t = setup();
+    clearWhatsAppConfig();
+    const { owner, botId } = await seedPlainBot(t);
+    await expect(
+      asUser(t, owner).action(api.channels.whatsapp.connect, {
+        botId,
+        code: "signup-code",
+        phoneNumberId: "1234567890",
+      }),
+    ).rejects.toThrow(/WhatsApp is not configured/);
+    const counts = await t.run(async (ctx) => ({
+      channels: (await ctx.db.query("channels").collect()).length,
+      secrets: (await ctx.db.query("channelSecrets").collect()).length,
+    }));
+    expect(counts).toEqual({ channels: 0, secrets: 0 });
+  });
+
+  test("connect exchanges the code, stores the encrypted token, and reconnect updates the same rows", async () => {
+    const t = setup();
+    stubWhatsAppConfig();
+    const { owner, workspaceId, botId } = await seedPlainBot(t);
+    const responses = [
+      { access_token: "wa-live-token" },
+      { display_phone_number: "+234 801 234 5678", verified_name: "Maison Ola" },
+      { access_token: "wa-live-token-2" },
+      { display_phone_number: "+234 801 000 0000", verified_name: "Maison Ola Lagos" },
+    ];
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(responses.shift()), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = await asUser(t, owner).action(api.channels.whatsapp.connect, {
+      botId: botId as never,
+      code: "signup-code",
+      phoneNumberId: "1234567890",
+    });
+    expect(first).toMatchObject({
+      phoneNumberId: "1234567890",
+      displayName: "Maison Ola (+234 801 234 5678)",
+    });
+    const [exchangeUrl, profileUrl] = (fetchMock.mock.calls as unknown as Array<[string]>).map((call) =>
+      String(call[0]),
+    );
+    expect(exchangeUrl).toContain("https://graph.facebook.com/v21.0/oauth/access_token?");
+    expect(exchangeUrl).toContain("client_id=app-123");
+    expect(exchangeUrl).toContain("client_secret=secret-456");
+    expect(exchangeUrl).toContain("code=signup-code");
+    expect(profileUrl).toContain("https://graph.facebook.com/v21.0/1234567890?");
+    expect(profileUrl).toContain("access_token=wa-live-token");
+
+    const state = await t.run(async (ctx) => {
+      const channels = await ctx.db.query("channels").collect();
+      const secrets = await ctx.db.query("channelSecrets").collect();
+      const activity = await ctx.db.query("activity").collect();
+      return { channels, secrets, activity };
+    });
+    expect(state.channels).toHaveLength(1);
+    expect(state.channels[0]).toMatchObject({
+      botId,
+      kind: "whatsapp",
+      status: "connected",
+      externalAccountId: "1234567890",
+      displayName: "Maison Ola (+234 801 234 5678)",
+    });
+    expect(state.channels[0].error).toBeUndefined();
+    expect(state.secrets).toHaveLength(1);
+    expect(state.secrets[0]).toMatchObject({ workspaceId, ownerRef: state.channels[0]._id });
+    expect(state.secrets[0].ciphertext).not.toContain("wa-live-token");
+    expect(await decrypt(state.secrets[0], TEST_ENCRYPTION_KEY)).toBe("wa-live-token");
+    expect(state.activity.some((a) => a.action === "channel.connected")).toBe(true);
+
+    const second = await asUser(t, owner).action(api.channels.whatsapp.connect, {
+      botId: botId as never,
+      code: "signup-code-2",
+      phoneNumberId: "2222222222",
+    });
+    expect(second.displayName).toBe("Maison Ola Lagos (+234 801 000 0000)");
+    const after = await t.run(async (ctx) => ({
+      channels: await ctx.db.query("channels").collect(),
+      secrets: await ctx.db.query("channelSecrets").collect(),
+    }));
+    expect(after.channels).toHaveLength(1);
+    expect(after.channels[0]).toMatchObject({
+      status: "connected",
+      externalAccountId: "2222222222",
+      displayName: "Maison Ola Lagos (+234 801 000 0000)",
+    });
+    expect(after.secrets).toHaveLength(1);
+    expect(await decrypt(after.secrets[0], TEST_ENCRYPTION_KEY)).toBe("wa-live-token-2");
+  });
+
+  test("a failed connect stores a readable error and enforces editor access", async () => {
+    const t = setup();
+    stubWhatsAppConfig();
+    const { owner, workspaceId, botId } = await seedPlainBot(t);
+    mockMetaFetch({ error: { message: "Invalid verification code" } }, 400);
+
+    const outsider = await createUser(t, "bob@example.com");
+    await expect(
+      asUser(t, outsider).action(api.channels.whatsapp.connect, {
+        botId,
+        code: "signup-code",
+        phoneNumberId: "1234567890",
+      }),
+    ).rejects.toThrow(/access/);
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    await expect(
+      asUser(t, viewer).action(api.channels.whatsapp.connect, {
+        botId,
+        code: "signup-code",
+        phoneNumberId: "1234567890",
+      }),
+    ).rejects.toThrow(/permission/);
+
+    await expect(
+      asUser(t, owner).action(api.channels.whatsapp.connect, {
+        botId,
+        code: "signup-code",
+        phoneNumberId: "1234567890",
+      }),
+    ).rejects.toThrow(/WhatsApp could not connect: Invalid verification code/);
+    const state = await t.run(async (ctx) => ({
+      channels: await ctx.db.query("channels").collect(),
+      secrets: await ctx.db.query("channelSecrets").collect(),
+      events: await ctx.db.query("systemEvents").collect(),
+    }));
+    expect(state.channels).toHaveLength(1);
+    expect(state.channels[0]).toMatchObject({ status: "error" });
+    expect(state.channels[0].error).toContain("Invalid verification code");
+    expect(state.secrets).toHaveLength(0);
+    expect(state.events.some((e) => e.scope === "whatsapp.connect" && e.level === "warn")).toBe(true);
+  });
+
+  test("disconnect clears the token, flips status to disconnected, and stops webhook ingest", async () => {
+    const t = setup();
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    await expect(
+      asUser(t, viewer).mutation(api.channels.whatsapp.disconnect, { botId: botId as never }),
+    ).rejects.toThrow(/permission/);
+
+    const result = await asUser(t, owner).mutation(api.channels.whatsapp.disconnect, {
+      botId: botId as never,
+    });
+    expect(result.disconnected).toBe(true);
+    const state = await t.run(async (ctx) => ({
+      channel: await ctx.db.get(channelId as never),
+      secrets: await ctx.db.query("channelSecrets").collect(),
+      activity: await ctx.db.query("activity").collect(),
+    }));
+    expect(state.channel).toMatchObject({ status: "disconnected" });
+    expect((state.channel as { error?: string }).error).toBeUndefined();
+    expect(state.secrets).toHaveLength(0);
+    expect(state.activity.some((a) => a.action === "channel.disconnected")).toBe(true);
+
+    const ingest = await t.mutation(internal.channels.whatsappInternal.ingestMessage, {
+      phoneNumberId: "1234567890",
+      messageId: "wamid.after-disconnect",
+      from: "2348012345678",
+      text: "Hello?",
+    });
+    expect(ingest.status).toBe("no_channel");
   });
 });

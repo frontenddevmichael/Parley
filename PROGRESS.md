@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
-- Last completed task: T5.2 WhatsApp sending and 24-hour window rules.
-- Working on: T5.3 WhatsApp embedded signup connect flow.
+- Last completed task: T5.3 WhatsApp embedded signup connect flow.
+- Working on: T5.4 catalog screen and product → fact mirroring.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -54,6 +54,14 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - UI: `/app/bots/:botId/sandbox` (chat bubbles, persona/language selectors, source chips, inspector, Wrong? flows, test cases), `/interview` (question, chips, coverage), `/personality` (tone, languages, greeting/sign-off, proactivity), `/rules` (avoid topics, escalate-on phrases, business hours, after-hours message). Sidebar links enabled.
 - QA: `qa/phase2-shots.mjs` saved 7 PNGs in `docs/qa/T2/`; viewed sandbox (plain AI-not-configured message), interview, personality, rules, dark mobile sandbox.
 - T2.3 (2026-12-19): added `convex/lib/promptWrap.ts`; `wrapCustomerMessage`, `wrapFacts`, `wrapSourceText`, and the interview answer wrap now strip nested open/close tags before fencing. `tests/phase2-injection.test.ts` covers fake closing tags, forced handoff on injected refund text, unseen-amount post-check on injected answer, answer-prompt rule order, and a fetch-mocked source extraction that keeps the injected page in one data block and saves only pending facts. Final check: 8 files, 71 tests pass; build passes; Convex deployed.
+
+### T5.3 WhatsApp embedded signup connect flow (2026-12-20)
+- `convex/channels/whatsapp.ts`: `overview` query (viewer authz, channel state, last WhatsApp activity, missing config names, non-secret `appId`/`configId`), `connect` action (editor authz, checks `META_APP_ID`, `META_APP_SECRET`, `META_APP_CONFIG_ID`, `META_VERIFY_TOKEN`, `ENCRYPTION_KEY`; exchanges code, reads phone profile, encrypts token, stores `connected`), `disconnect` mutation (editor authz, sets `disconnected`, deletes `channelSecrets` row, logs activity).
+- `convex/channels/whatsappInternal.ts`: `prepareConnect`, `markConnectPending`, `recordConnectError`, `finalizeConnect` (upserts channel and encrypted secret, logs `channel.connected`). A failed connect sets `channels.status = "error"` with a readable `error` and writes a `whatsapp.connect` system event.
+- `convex/channels/whatsappApi.ts`: `exchangeSignupCode` and `fetchPhoneNumberProfile`.
+- `.env.example`: added `META_APP_ID`, `META_APP_CONFIG_ID`, `META_GRAPH_VERSION`.
+- Channels screen WhatsApp card: live states Not configured, Not connected, Pending approval, Connected with number, Error with fix hint; Connect/Reconnect opens Meta Embedded Signup through the Facebook JS SDK (loaded on demand), Disconnect for editors, viewers see read-only text.
+- Verify: `npx convex dev --once` → Convex functions ready (8.9s); `npm run check` → 11 files, 116 tests passed, 0 errors; `npm run build` passed. New tests in `tests/phase5.test.ts` (5): overview missing/ready config + access denial, connect not configured writes nothing, connect success + encrypted token round-trip + reconnect updates same row, failed connect error state + viewer/outsider denial, disconnect clears token and stops ingest. Not done: real Meta Embedded Signup popup (B5 keys); Channels card not viewed in a browser.
 
 ### T5.2 WhatsApp sending and 24-hour window rules (2026-12-20)
 - `convex/channels/whatsappApi.ts`: text and template payload builders plus `sendWhatsAppPayload` (Meta Graph API, maps error codes 131047/190/template codes to readable messages).
