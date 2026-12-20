@@ -102,13 +102,22 @@ export const seed = internalMutation({
   args: {},
   handler: async (ctx) => {
     let inserted = 0;
+    const planCode = (key: string): string | undefined => {
+      if (key === "starter") return process.env.PAYSTACK_PLAN_STARTER?.trim() || undefined;
+      if (key === "growth") return process.env.PAYSTACK_PLAN_GROWTH?.trim() || undefined;
+      return undefined;
+    };
     for (const plan of PLANS) {
       const existing = await ctx.db
         .query("plans")
         .withIndex("by_key", (q) => q.eq("key", plan.key))
         .unique();
       if (!existing) {
-        await ctx.db.insert("plans", plan);
+        const paystackPlanCode = planCode(plan.key);
+        await ctx.db.insert("plans", {
+          ...plan,
+          ...(paystackPlanCode ? { paystackPlanCode } : {}),
+        });
         inserted += 1;
       }
     }

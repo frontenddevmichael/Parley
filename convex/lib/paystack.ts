@@ -81,6 +81,120 @@ export async function verifyPaystackKey(
   }
 }
 
+export async function initializePaystackSubscription(opts: {
+  secretKey: string;
+  email: string;
+  amountKobo: number;
+  planCode: string;
+  reference: string;
+  callbackUrl?: string;
+  metadata: Record<string, string>;
+  fetchImpl?: typeof fetch;
+}): Promise<PaystackInitializeResult> {
+  const doFetch = opts.fetchImpl ?? fetch;
+  let response: Response;
+  try {
+    response = await doFetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${opts.secretKey}`,
+      },
+      body: JSON.stringify({
+        email: opts.email,
+        amount: opts.amountKobo,
+        plan: opts.planCode,
+        reference: opts.reference,
+        ...(opts.callbackUrl ? { callback_url: opts.callbackUrl } : {}),
+        metadata: opts.metadata,
+      }),
+    });
+  } catch {
+    throw new Error("Could not reach Paystack. Check your connection and try again.");
+  }
+  const bodyText = await response.text();
+  const parsed = parseBody(bodyText);
+  if (!response.ok || parsed?.status === false) {
+    const message = parsed?.message?.trim().slice(0, 200);
+    if (response.status === 401 || /invalid key/i.test(message ?? "")) {
+      throw new Error("Billing is not configured: the platform Paystack key was rejected.");
+    }
+    throw new Error(
+      message
+        ? `Paystack could not start checkout: ${message}`
+        : `Paystack could not start checkout (HTTP ${response.status}).`,
+    );
+  }
+  const url = parsed?.data?.authorization_url;
+  if (!url) throw new Error("Paystack did not return a checkout URL. Try again.");
+  return {
+    authorizationUrl: url,
+    accessCode: parsed?.data?.access_code ?? "",
+    reference: parsed?.data?.reference ?? opts.reference,
+  };
+}
+
+export type PaystackSubscriptionEvent = {
+  event: "charge.success" | "subscription.create" | "invoice.payment_failed" | "subscription.disable";
+  workspaceId: string | null;
+  planKey: string | null;
+  planCode: string | null;
+  subscriptionCode: string | null;
+  customerCode: string | null;
+  renewsAt: number | null;
+};
+
+/** Normalize a platform Paystack webhook payload into a subscription event. */
+export function parsePaystackSubscriptionEvent(payload: unknown): PaystackSubscriptionEvent | null {
+  if (!payload || typeof payload !== "object") return null;
+  const root = payload as {
+    event?: unknown;
+    data?: {
+      metadata?: { workspaceId?: unknown; planKey?: unknown };
+      plan?: { plan_code?: unknown } | string;
+      subscription_code?: unknown;
+      customer?: { customer_code?: unknown };
+      next_payment_date?: unknown;
+    };
+  };
+  const event = typeof root.event === "string" ? root.event : "";
+  if (
+    event !== "charge.success" &&
+    event !== "subscription.create" &&
+    event !== "invoice.payment_failed" &&
+    event !== "subscription.disable"
+  ) {
+    return null;
+  }
+  const data = root.data ?? {};
+  const planCode =
+    typeof data.plan === "string"
+      ? data.plan
+      : typeof data.plan?.plan_code === "string"
+        ? data.plan.plan_code
+        : null;
+  const workspaceId =
+    typeof data.metadata?.workspaceId === "string" ? data.metadata.workspaceId : null;
+  const planKey = typeof data.metadata?.planKey === "string" ? data.metadata.planKey : null;
+  const subscriptionCode =
+    typeof data.subscription_code === "string" ? data.subscription_code : null;
+  const customerCode =
+    typeof data.customer?.customer_code === "string" ? data.customer.customer_code : null;
+  const nextPayment = typeof data.next_payment_date === "string" ? data.next_payment_date : null;
+  const renewsAt = nextPayment ? Date.parse(nextPayment) || null : null;
+  if (event === "charge.success" && !workspaceId && !subscriptionCode) return null;
+  if (event !== "charge.success" && !subscriptionCode && !workspaceId) return null;
+  return {
+    event,
+    workspaceId,
+    planKey,
+    planCode,
+    subscriptionCode,
+    customerCode,
+    renewsAt,
+  };
+}
+
 export type PaystackInitializeResult = {
   authorizationUrl: string;
   accessCode: string;

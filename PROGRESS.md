@@ -3,9 +3,9 @@
 The agent's memory. Keep "Current state" under 60 lines; archive older entries to `docs/progress-archive.md`.
 
 ## Current state
-- Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
-- Last completed task: T5.7 owner WhatsApp alerts.
-- Working on: G5 gate ready for review (needs human approval). Live WhatsApp and Paystack checks wait on B5/B6 keys.
+- Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
+- Last completed task: T6.1 billing backend.
+- Working on: T6.2 usage meters and limit enforcement states.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -18,6 +18,15 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - [ ] Set `ENCRYPTION_KEY` (32 bytes, base64) on the dev deployment (B4). Needed before channel secrets (Phase 1/5).
 - [ ] Set `ANTHROPIC_API_KEY`, `EMBEDDINGS_API_KEY`, `EMBEDDINGS_MODEL`, `EMBEDDINGS_API_URL`, `ANSWER_MODEL`, `EXTRACT_MODEL` (B3). Needed now for live Phase 1/2 checks.
 - [ ] Confirm whether docs should stay at repo root or be moved to `docs/01-...` (TASKS/AGENTS refer to `docs/`).
+
+### T6.1 Billing backend (2026-12-20)
+- `convex/lib/paystack.ts`: `initializePaystackSubscription` (transaction initialize with `plan` code, amount, callback URL, metadata); `parsePaystackSubscriptionEvent` normalizes `charge.success`, `subscription.create`, `invoice.payment_failed`, `subscription.disable` and returns null for other events.
+- `convex/billingInternal.ts`: `prepareCheckout` (admin/owner authz, paid plan must have a Paystack plan code, reads user email), `applyWebhook` (idempotent subscription updates + `workspaces.plan` sync, activity rows for plan changes and payment failures), `enforce` (sets workspace plan from subscription status).
+- `convex/billing.ts`: `current` (role, plan, subscription, plans with `checkoutReady`, platform key presence), `usage` (period counters, live bot and member counts, limits), `startCheckout` action (authz, platform `PAYSTACK_SECRET_KEY`, callback to `/app/billing`, metadata `{ workspaceId, planKey }`).
+- `convex/http.ts`: platform-signed Paystack webhooks route subscription events to `billingInternal.applyWebhook`; owner-link events with `metadata.botId` keep the existing payment-link path.
+- `convex/seed.ts`: optional `PAYSTACK_PLAN_STARTER` and `PAYSTACK_PLAN_GROWTH` env values set `paystackPlanCode` on insert. `.env.example` updated.
+- Schema (additive): indexes `subscriptions.by_paystack_subscription` and `subscriptions.by_paystack_customer`.
+- Verify: `npx convex dev --once` → Convex functions ready (8.28s), indexes added; `npx vitest run tests/phase6.test.ts` → 4 tests passed; `npm run check` → 12 files, 138 tests passed, 0 errors. Tests cover `billing.current`/`usage` + authz, `startCheckout` authz/validation/mocked Paystack initialize, subscription webhook lifecycle + idempotency + downgrade/upgrade limits, and webhook event parsing. Not done: live Paystack checkout/webhook (B6).
 
 ## Gate 5 report (Phase 5: WhatsApp, payments, leads)
 **What was built**

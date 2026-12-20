@@ -59,6 +59,12 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
 
+## 2026-12-20, Phase 6 billing backend
+- **Paystack subscription plan codes come from env at seed time** (`PAYSTACK_PLAN_STARTER`, `PAYSTACK_PLAN_GROWTH`) because seed is the only config write path and codes only exist after the human creates plans in Paystack (B6). `billing.current` exposes `checkoutReady` so the Billing screen can show "not ready" until codes and the platform key exist.
+- **Subscription webhooks are platform-signed** (`PAYSTACK_SECRET_KEY`) and routed through `parsePaystackSubscriptionEvent`; owner payment links keep the `metadata.botId` workspace-key path. `charge.success` with workspace metadata activates the plan; `subscription.disable` moves `workspaces.plan` back to `free`; `invoice.payment_failed` sets `status: "past_due"` and keeps the plan during the grace period.
+- **Plan sync is idempotent** via `billingInternal.applyWebhook`/`enforce`; repeated events do not duplicate ledger activity. Additive schema indexes `by_paystack_subscription` and `by_paystack_customer` were added to `subscriptions`.
+- **G5 was approved by the human replying "proceed"** after the gate report; live Phase 5 checks stay pending on B5/B6.
+
 ## 2026-12-20, Phase 5 owner alerts
 - **Owner WhatsApp alerts are template-only** through `WHATSAPP_OWNER_TEMPLATE` (and optional `WHATSAPP_OWNER_TEMPLATE_LANG`, default `en_US`) with body values `[workspace name, question, inbox link]`. A free-form message cannot start a business-initiated WhatsApp chat, so no template means no WhatsApp send.
 - **Fallback order for handoff alerts:** in-app notification always (per `notify.inApp`), then WhatsApp template to opted-in owners/admins with a number, then email through `handoffEmail.sendHandoffEmail` when any opted-in owner did not get WhatsApp (missing template, missing keys/channel, or Meta error). Meta errors also write a `systemEvents` warning with scope `owner.alerts`.

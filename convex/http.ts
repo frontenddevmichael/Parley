@@ -5,7 +5,7 @@ import { auth } from "./auth";
 import { rateLimiter } from "./lib/ratelimit";
 import { parseInboundMessages, verifyChallenge, verifyMetaSignature } from "./lib/whatsapp";
 import { decrypt } from "./lib/crypto";
-import { verifyPaystackSignature } from "./lib/paystack";
+import { parsePaystackSubscriptionEvent, verifyPaystackSignature } from "./lib/paystack";
 
 const http = httpRouter();
 
@@ -179,12 +179,35 @@ http.route({
     if (!valid) return json({ error: "Invalid signature." }, 401, {});
     const event = typeof payload.event === "string" ? payload.event : "";
     const reference = typeof payload.data?.reference === "string" ? payload.data.reference : "";
-    if (event && reference) {
-      await ctx.runMutation(internal.paymentsInternal.applyWebhook, {
-        event,
-        reference,
-        ...(typeof payload.data?.amount === "number" ? { amountKobo: payload.data.amount } : {}),
-      });
+    if (botId) {
+      if (event && reference) {
+        await ctx.runMutation(internal.paymentsInternal.applyWebhook, {
+          event,
+          reference,
+          ...(typeof payload.data?.amount === "number" ? { amountKobo: payload.data.amount } : {}),
+        });
+      }
+    } else {
+      const subscriptionEvent = parsePaystackSubscriptionEvent(payload);
+      if (subscriptionEvent) {
+        await ctx.runMutation(internal.billingInternal.applyWebhook, {
+          event: subscriptionEvent.event,
+          ...(subscriptionEvent.workspaceId ? { workspaceId: subscriptionEvent.workspaceId } : {}),
+          ...(subscriptionEvent.planKey ? { planKey: subscriptionEvent.planKey } : {}),
+          ...(subscriptionEvent.planCode ? { planCode: subscriptionEvent.planCode } : {}),
+          ...(subscriptionEvent.subscriptionCode
+            ? { subscriptionCode: subscriptionEvent.subscriptionCode }
+            : {}),
+          ...(subscriptionEvent.customerCode ? { customerCode: subscriptionEvent.customerCode } : {}),
+          ...(subscriptionEvent.renewsAt ? { renewsAt: subscriptionEvent.renewsAt } : {}),
+        });
+      } else if (event && reference) {
+        await ctx.runMutation(internal.paymentsInternal.applyWebhook, {
+          event,
+          reference,
+          ...(typeof payload.data?.amount === "number" ? { amountKobo: payload.data.amount } : {}),
+        });
+      }
     }
     return json({ received: true }, 200, {});
   }),

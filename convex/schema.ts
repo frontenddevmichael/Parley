@@ -447,7 +447,10 @@ export default defineSchema({
     paystackSubscriptionCode: v.optional(v.string()),
     status: v.union(v.literal("active"), v.literal("past_due"), v.literal("cancelled"), v.literal("free")),
     renewsAt: v.optional(v.number()),
-  }).index("by_workspace", ["workspaceId"]),
+  })
+    .index("by_workspace", ["workspaceId"])
+    .index("by_paystack_subscription", ["paystackSubscriptionCode"])
+    .index("by_paystack_customer", ["paystackCustomerCode"]),
 
   templates: defineTable({
     key: v.string(),
