@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
-- Last completed task: T6.2 usage meters and limit enforcement states.
-- Working on: T6.3 Billing screen.
+- Last completed task: T6.3 Billing screen.
+- Working on: T6.4 Team and invites.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -18,6 +18,12 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - [ ] Set `ENCRYPTION_KEY` (32 bytes, base64) on the dev deployment (B4). Needed before channel secrets (Phase 1/5).
 - [ ] Set `ANTHROPIC_API_KEY`, `EMBEDDINGS_API_KEY`, `EMBEDDINGS_MODEL`, `EMBEDDINGS_API_URL`, `ANSWER_MODEL`, `EXTRACT_MODEL` (B3). Needed now for live Phase 1/2 checks.
 - [ ] Confirm whether docs should stay at repo root or be moved to `docs/01-...` (TASKS/AGENTS refer to `docs/`).
+
+### T6.3 Billing screen (2026-12-20)
+- `src/features/billing/Billing.tsx` + route `/app/billing`: current plan card (plan name, price, subscription status chip, renewal date, past-due warning), usage bars for conversations, pages crawled and bots with a limit-reached marker, invoices card with a clear empty state (no invoice table is stored; Paystack emails receipts and webhooks sync plan/renewal), plan comparison grid from `billing.current.plans` with limits and per-plan action.
+- Checkout button calls `billing.startCheckout`, shows `Opening Paystack…` while busy, redirects to `authorizationUrl`, shows inline error on failure. `Not configured` (disabled with tooltip) when the platform key or plan code is missing; non-admin roles see a read-only note.
+- Sidebar (Analyze group), breadcrumb, command palette and mobile More sheet include Billing.
+- Verify: `npm run check` → 12 files, 142 tests passed, 0 errors; `npm run build` passed; `node qa/billing-shots.mjs` saved and viewed `docs/qa/T6.3/billing-light-desktop.png`, `billing-dark-desktop.png`, `billing-dark-mobile.png` (plan card, meters, not-configured checkout, invoices empty state, sidebar active state). Mocked Paystack initialize checkout test lives in `tests/phase6.test.ts`. Not done: live Paystack checkout (B6).
 
 ### T6.2 Usage meters and limit enforcement states (2026-12-20)
 - `convex/lib/limits.ts`: `limitFor`, `limitMessage`, `checkLimit` for `conversations`, `pagesCrawled`, `bots`, `members`; reads the workspace plan, current-month usage or live bot/member counts, and returns `{ allowed, used, limit, message }`. Free defaults: 50 conversations, 25 pages, 1 bot, 2 members.

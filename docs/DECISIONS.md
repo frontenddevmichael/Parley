@@ -64,6 +64,11 @@ One or two lines per non-trivial choice: decision, then reason.
 - **URL crawling counts pages after a successful fetch** (`usage.pagesCrawled` increments in `extractSource`) and refuses a new crawl/refresh when the current month is at `limits.pages`. A failed fetch does not consume a page.
 - **Bot cap is enforced at `bots.create`**: free plan allows 1 bot. Existing tests that need two bots upgrade their test workspace first.
 
+## 2026-12-20, Phase 6 billing screen
+- **Billing has no invoice table in v1.** Paystack emails receipts and the subscription webhook keeps plan and renewal data in sync, so the Invoices card is a clear empty state that explains this. A stored invoice list can be added later if Paystack invoices are pulled in.
+- **Checkout buttons stay disabled as "Not configured"** when `billing.billingConfigured` is false or the plan's `checkoutReady` is false; only owners and admins can start checkout. `billing.startCheckout` returns `authorizationUrl` and the screen redirects to it.
+- **Billing sits in the Analyze sidebar group** next to Payments, and appears in the breadcrumb, command palette and mobile More sheet.
+
 ## 2026-12-20, Phase 6 billing backend
 - **Paystack subscription plan codes come from env at seed time** (`PAYSTACK_PLAN_STARTER`, `PAYSTACK_PLAN_GROWTH`) because seed is the only config write path and codes only exist after the human creates plans in Paystack (B6). `billing.current` exposes `checkoutReady` so the Billing screen can show "not ready" until codes and the platform key exist.
 - **Subscription webhooks are platform-signed** (`PAYSTACK_SECRET_KEY`) and routed through `parsePaystackSubscriptionEvent`; owner payment links keep the `metadata.botId` workspace-key path. `charge.success` with workspace metadata activates the plan; `subscription.disable` moves `workspaces.plan` back to `free`; `invoice.payment_failed` sets `status: "past_due"` and keeps the plan during the grace period.
