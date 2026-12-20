@@ -77,6 +77,12 @@ export const respond = internalAction({
         });
       }
       if (args.conversationId) {
+        if (messageId) {
+          await ctx.runMutation(internal.channels.whatsappInternal.queueReply, {
+            conversationId: args.conversationId,
+            messageId: messageId as never,
+          });
+        }
         await ctx.runMutation(internal.answerInternal.updateConversation, {
           conversationId: args.conversationId,
           status: decision === "escalated" ? "handoff" : "open",

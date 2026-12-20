@@ -59,6 +59,12 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
 
+## 2026-12-20, Phase 5 sending
+- **The 24-hour window is measured from `conversations.lastCustomerMessageAt`** (new optional schema field, set by WhatsApp ingest) instead of scanning messages. `isWithinServiceWindow` in `convex/lib/whatsapp.ts` is the single rule for both actions and the UI.
+- **Outbound replies are stored first and sent by an internal action.** `conversations.ownerReply` and `answer.respond` store the transcript row, then schedule `channels.whatsappInternal.deliverMessage`; failures write a system line in the transcript and a `systemEvents` warn. A rejected token marks the channel `error` with a readable message. Scheduling is skipped under vitest so tests stay deterministic.
+- **Meta HTTP calls live in `convex/channels/whatsappApi.ts`** (not a Convex module) so payload builders and `sendWhatsAppPayload` can be unit-tested with a mocked `fetch`. Template sends store the transcript line `[Template: <name>]`.
+- **Inbox shows the window state from `conversations.get`.** When the window is closed the owner sees the reason and can send an approved template (name + language); interactive template management is not part of v1.
+
 ## 2026-12-19, Phase 5
 - **WhatsApp signature verification and payload parsing live in `convex/lib/whatsapp.ts`** as pure helpers (Web Crypto HMAC-SHA256). `convex-test` does not exercise http routes, so the handler calls `internal.channels.whatsappInternal.ingestMessage`; tests cover the helpers and ingest mutation directly, and the live webhook still needs a Meta app (B5).
 - **The WhatsApp webhook ignores messages for an unknown or disconnected `phone_number_id`** and writes a `systemEvents` warn with no customer text. The handler returns 503 "WhatsApp is not configured." when `META_APP_SECRET` / `META_VERIFY_TOKEN` are missing, and 401 when the signature does not match.

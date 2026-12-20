@@ -47,6 +47,42 @@ export function verifyChallenge(params: {
   return params.challenge;
 }
 
+export const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const WHATSAPP_WINDOW_CLOSED_MESSAGE =
+  "The 24-hour window is closed. WhatsApp only allows an approved template message until the customer writes again.";
+
+/** True while free-form text may be sent: 24 hours after the customer's last message. */
+export function isWithinServiceWindow(
+  lastCustomerMessageAt: number | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!lastCustomerMessageAt) return false;
+  return now - lastCustomerMessageAt < WHATSAPP_WINDOW_MS;
+}
+
+type MetaErrorBody = { error?: { message?: string; code?: number; error_subcode?: number } };
+
+/** Turn a Meta Graph API error response into a short, actionable message. */
+export function whatsAppErrorMessage(status: number, bodyText: string): string {
+  let parsed: MetaErrorBody | null = null;
+  try {
+    parsed = JSON.parse(bodyText) as MetaErrorBody;
+  } catch {
+    parsed = null;
+  }
+  const code = parsed?.error?.code;
+  const detail = parsed?.error?.message?.trim().slice(0, 200);
+  if (code === 131047) return WHATSAPP_WINDOW_CLOSED_MESSAGE;
+  if (status === 401 || code === 190) {
+    return "WhatsApp rejected the access token. Reconnect WhatsApp on the Channels screen.";
+  }
+  if (code === 132000 || code === 132001 || code === 132005 || code === 132007 || code === 132012) {
+    return "WhatsApp rejected the template. Check that it is approved and that its parameters match.";
+  }
+  if (detail) return `WhatsApp could not send the message: ${detail}`;
+  return `WhatsApp could not send the message (HTTP ${status}).`;
+}
+
 export type InboundWhatsAppMessage = {
   phoneNumberId: string;
   messageId: string;

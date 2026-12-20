@@ -1,8 +1,67 @@
 import { createHmac } from "node:crypto";
-import { describe, expect, test } from "vitest";
-import { internal } from "../convex/_generated/api";
-import { parseInboundMessages, verifyChallenge, verifyMetaSignature } from "../convex/lib/whatsapp";
-import { createUser, createWorkspaceFor, setup } from "./helpers";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { api, internal } from "../convex/_generated/api";
+import { encrypt } from "../convex/lib/crypto";
+import {
+  WHATSAPP_WINDOW_CLOSED_MESSAGE,
+  WHATSAPP_WINDOW_MS,
+  isWithinServiceWindow,
+  parseInboundMessages,
+  verifyChallenge,
+  verifyMetaSignature,
+  whatsAppErrorMessage,
+} from "../convex/lib/whatsapp";
+import { addMember, asUser, createUser, createWorkspaceFor, setup } from "./helpers";
+
+const TEST_ENCRYPTION_KEY = Buffer.from(new Uint8Array(32).fill(7)).toString("base64");
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+function mockMetaFetch(body: unknown, status = 200) {
+  const fn = vi.fn(async () =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
+  );
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+async function storeSecret(t: ReturnType<typeof setup>, workspaceId: string, channelId: string, token: string) {
+  const payload = await encrypt(token, TEST_ENCRYPTION_KEY);
+  await t.run(async (ctx) => {
+    await ctx.db.insert("channelSecrets", {
+      workspaceId: workspaceId as never,
+      ownerRef: channelId,
+      ciphertext: payload.ciphertext,
+      iv: payload.iv,
+    });
+  });
+}
+
+async function seedWhatsAppConversation(
+  t: ReturnType<typeof setup>,
+  opts: { botId: string; workspaceId: string; lastCustomerMessageAt?: number | null },
+) {
+  return await t.run(async (ctx) => {
+    return await ctx.db.insert("conversations", {
+      botId: opts.botId as never,
+      workspaceId: opts.workspaceId as never,
+      channel: "whatsapp",
+      externalId: "2348012345678",
+      visitor: { label: "Ada", phone: "2348012345678" },
+      status: "owner",
+      resolvedByBot: false,
+      lastMessageAt: Date.now(),
+      ...(opts.lastCustomerMessageAt !== undefined
+        ? { lastCustomerMessageAt: opts.lastCustomerMessageAt ?? undefined }
+        : { lastCustomerMessageAt: Date.now() }),
+      lastMessagePreview: "Hello",
+      unreadForOwner: 0,
+    });
+  });
+}
 
 function sign(body: string, secret: string): string {
   return `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
@@ -11,7 +70,7 @@ function sign(body: string, secret: string): string {
 async function seedBot(t: ReturnType<typeof setup>) {
   const owner = await createUser(t, "amaka@example.com");
   const workspaceId = await createWorkspaceFor(t, owner, "Maison Ola");
-  const botId = await t.run(async (ctx) => {
+  const seeded = await t.run(async (ctx) => {
     const id = await ctx.db.insert("bots", {
       workspaceId: workspaceId as never,
       name: "Shop assistant",
@@ -22,16 +81,16 @@ async function seedBot(t: ReturnType<typeof setup>) {
       rules: { avoidTopics: [], escalateOn: [] },
       widget: { accent: "#111111", position: "right", allowedDomains: ["shop.example"] },
     });
-    await ctx.db.insert("channels", {
+    const channelId = await ctx.db.insert("channels", {
       botId: id,
       kind: "whatsapp",
       status: "connected",
       externalAccountId: "1234567890",
       displayName: "Maison Ola WhatsApp",
     });
-    return id;
+    return { botId: id, channelId };
   });
-  return { owner, workspaceId, botId };
+  return { owner, workspaceId, botId: seeded.botId, channelId: seeded.channelId };
 }
 
 describe("phase 5: WhatsApp webhook and signature check", () => {
@@ -205,5 +264,238 @@ describe("phase 5: WhatsApp webhook and signature check", () => {
     expect(counts.conversations).toBe(0);
     expect(counts.messages).toBe(0);
     expect(counts.events.some((e) => e.scope === "whatsapp.webhook" && e.level === "warn")).toBe(true);
+  });
+});
+
+describe("phase 5: WhatsApp sending and 24-hour window rules", () => {
+  test("the service window is open for 24 hours after the last customer message", () => {
+    const now = 1_000_000_000_000;
+    expect(isWithinServiceWindow(now - WHATSAPP_WINDOW_MS + 1, now)).toBe(true);
+    expect(isWithinServiceWindow(now - WHATSAPP_WINDOW_MS, now)).toBe(false);
+    expect(isWithinServiceWindow(null, now)).toBe(false);
+    expect(isWithinServiceWindow(undefined, now)).toBe(false);
+    expect(whatsAppErrorMessage(400, JSON.stringify({ error: { code: 131047, message: "Re-engagement" } }))).toBe(
+      WHATSAPP_WINDOW_CLOSED_MESSAGE,
+    );
+    expect(whatsAppErrorMessage(401, "not json")).toMatch(/access token/);
+    expect(whatsAppErrorMessage(400, JSON.stringify({ error: { code: 132000, message: "bad" } }))).toMatch(/template/);
+    expect(whatsAppErrorMessage(500, "oops")).toMatch(/HTTP 500/);
+  });
+
+  test("sendMessage posts text inside the window with the decrypted token and stores the message", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    const conversationId = await seedWhatsAppConversation(t, { botId, workspaceId });
+    const fetchMock = mockMetaFetch({ messages: [{ id: "wamid.out1" }] });
+
+    const result = await asUser(t, owner).action(api.channels.whatsapp.sendMessage, {
+      conversationId: conversationId as never,
+      text: "Your order is ready.",
+    });
+    expect(result.channelMessageId).toBe("wamid.out1");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://graph.facebook.com/v21.0/1234567890/messages");
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer wa-token-123");
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      messaging_product: "whatsapp",
+      to: "2348012345678",
+      type: "text",
+      text: { body: "Your order is ready." },
+    });
+
+    const message = await t.run(async (ctx) => ctx.db.get(result.messageId as never));
+    expect(message).toMatchObject({
+      conversationId,
+      role: "owner",
+      content: "Your order is ready.",
+      channelMessageId: "wamid.out1",
+    });
+    const conversation = await t.run(async (ctx) => ctx.db.get(conversationId as never));
+    expect(conversation).toMatchObject({ lastMessagePreview: "Your order is ready.", unreadForOwner: 0 });
+  });
+
+  test("sendMessage refuses text after the 24-hour window without calling Meta", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    const conversationId = await seedWhatsAppConversation(t, {
+      botId,
+      workspaceId,
+      lastCustomerMessageAt: Date.now() - WHATSAPP_WINDOW_MS - 60_000,
+    });
+    const fetchMock = mockMetaFetch({ messages: [{ id: "never" }] });
+
+    await expect(
+      asUser(t, owner).action(api.channels.whatsapp.sendMessage, {
+        conversationId: conversationId as never,
+        text: "Late reply",
+      }),
+    ).rejects.toThrow(/24-hour window is closed/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const messages = await t.run(async (ctx) => ctx.db.query("messages").collect());
+    expect(messages).toHaveLength(0);
+  });
+
+  test("sendTemplate posts an approved template outside the window", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    const conversationId = await seedWhatsAppConversation(t, {
+      botId,
+      workspaceId,
+      lastCustomerMessageAt: Date.now() - WHATSAPP_WINDOW_MS - 60_000,
+    });
+    const fetchMock = mockMetaFetch({ messages: [{ id: "wamid.tpl1" }] });
+
+    const result = await asUser(t, owner).action(api.channels.whatsapp.sendTemplate, {
+      conversationId: conversationId as never,
+      templateName: "order_update",
+      languageCode: "en_US",
+      bodyParams: ["Ada"],
+    });
+    expect(result.channelMessageId).toBe("wamid.tpl1");
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      messaging_product: "whatsapp",
+      to: "2348012345678",
+      type: "template",
+      template: {
+        name: "order_update",
+        language: { code: "en_US" },
+        components: [{ type: "body", parameters: [{ type: "text", text: "Ada" }] }],
+      },
+    });
+    const message = await t.run(async (ctx) => ctx.db.get(result.messageId as never));
+    expect(message).toMatchObject({ role: "owner", content: "[Template: order_update]" });
+  });
+
+  test("sendMessage enforces authz, channel state, and a stored token", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    const conversationId = await seedWhatsAppConversation(t, { botId, workspaceId });
+    mockMetaFetch({ messages: [{ id: "wamid.out" }] });
+
+    const outsider = await createUser(t, "bob@example.com");
+    await expect(
+      asUser(t, outsider).action(api.channels.whatsapp.sendMessage, {
+        conversationId: conversationId as never,
+        text: "Hi",
+      }),
+    ).rejects.toThrow(/access/);
+
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    await expect(
+      asUser(t, viewer).action(api.channels.whatsapp.sendMessage, {
+        conversationId: conversationId as never,
+        text: "Hi",
+      }),
+    ).rejects.toThrow(/permission/);
+
+    await expect(
+      asUser(t, owner).action(api.channels.whatsapp.sendMessage, {
+        conversationId: conversationId as never,
+        text: "Hi",
+      }),
+    ).rejects.toThrow(/not connected yet/);
+
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    await t.run(async (ctx) => {
+      await ctx.db.patch(channelId as never, { status: "disconnected" });
+    });
+    await expect(
+      asUser(t, owner).action(api.channels.whatsapp.sendMessage, {
+        conversationId: conversationId as never,
+        text: "Hi",
+      }),
+    ).rejects.toThrow(/not connected/);
+  });
+
+  test("ownerReply checks the WhatsApp window and stores in-window replies", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    const staleId = await seedWhatsAppConversation(t, {
+      botId,
+      workspaceId,
+      lastCustomerMessageAt: Date.now() - WHATSAPP_WINDOW_MS - 60_000,
+    });
+    await expect(
+      asUser(t, owner).mutation(api.conversations.ownerReply, {
+        conversationId: staleId as never,
+        content: "Late reply",
+      }),
+    ).rejects.toThrow(/24-hour window is closed/);
+
+    const freshId = await seedWhatsAppConversation(t, { botId, workspaceId });
+    const result = await asUser(t, owner).mutation(api.conversations.ownerReply, {
+      conversationId: freshId as never,
+      content: "On it now.",
+    });
+    const message = await t.run(async (ctx) => ctx.db.get(result.messageId));
+    expect(message).toMatchObject({ role: "owner", content: "On it now." });
+  });
+
+  test("deliverMessage sends a stored bot reply and records failures in the transcript", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { workspaceId, botId, channelId } = await seedBot(t);
+    await storeSecret(t, workspaceId, channelId, "wa-token-123");
+    const freshId = await seedWhatsAppConversation(t, { botId, workspaceId });
+    const messageId = await t.run(async (ctx) =>
+      ctx.db.insert("messages", {
+        conversationId: freshId as never,
+        botId: botId as never,
+        role: "bot" as const,
+        content: "Delivery costs ₦2,000.",
+      }),
+    );
+    const fetchMock = mockMetaFetch({ messages: [{ id: "wamid.bot1" }] });
+
+    const delivered = await t.action(internal.channels.whatsappInternal.deliverMessage, {
+      conversationId: freshId as never,
+      messageId: messageId as never,
+    });
+    expect(delivered.sent).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const sent = await t.run(async (ctx) => ctx.db.get(messageId as never));
+    expect(sent).toMatchObject({ channelMessageId: "wamid.bot1" });
+
+    const staleId = await seedWhatsAppConversation(t, {
+      botId,
+      workspaceId,
+      lastCustomerMessageAt: Date.now() - WHATSAPP_WINDOW_MS - 60_000,
+    });
+    const staleMessageId = await t.run(async (ctx) =>
+      ctx.db.insert("messages", {
+        conversationId: staleId as never,
+        botId: botId as never,
+        role: "bot" as const,
+        content: "A late answer",
+      }),
+    );
+    const failed = await t.action(internal.channels.whatsappInternal.deliverMessage, {
+      conversationId: staleId as never,
+      messageId: staleMessageId as never,
+    });
+    expect(failed.sent).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const staleMessages = await t.run(async (ctx) =>
+      ctx.db
+        .query("messages")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", staleId as never))
+        .collect(),
+    );
+    expect(staleMessages.some((m) => m.role === "system" && /24-hour window is closed/.test(m.content))).toBe(true);
+    const events = await t.run(async (ctx) => ctx.db.query("systemEvents").collect());
+    expect(events.some((e) => e.scope === "whatsapp.send")).toBe(true);
   });
 });

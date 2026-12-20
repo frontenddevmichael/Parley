@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
-- Last completed task: T5.1 WhatsApp webhook and signature check.
-- Working on: T5.2 WhatsApp sending and 24-hour window rules.
+- Last completed task: T5.2 WhatsApp sending and 24-hour window rules.
+- Working on: T5.3 WhatsApp embedded signup connect flow.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -54,6 +54,14 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - UI: `/app/bots/:botId/sandbox` (chat bubbles, persona/language selectors, source chips, inspector, Wrong? flows, test cases), `/interview` (question, chips, coverage), `/personality` (tone, languages, greeting/sign-off, proactivity), `/rules` (avoid topics, escalate-on phrases, business hours, after-hours message). Sidebar links enabled.
 - QA: `qa/phase2-shots.mjs` saved 7 PNGs in `docs/qa/T2/`; viewed sandbox (plain AI-not-configured message), interview, personality, rules, dark mobile sandbox.
 - T2.3 (2026-12-19): added `convex/lib/promptWrap.ts`; `wrapCustomerMessage`, `wrapFacts`, `wrapSourceText`, and the interview answer wrap now strip nested open/close tags before fencing. `tests/phase2-injection.test.ts` covers fake closing tags, forced handoff on injected refund text, unseen-amount post-check on injected answer, answer-prompt rule order, and a fetch-mocked source extraction that keeps the injected page in one data block and saves only pending facts. Final check: 8 files, 71 tests pass; build passes; Convex deployed.
+
+### T5.2 WhatsApp sending and 24-hour window rules (2026-12-20)
+- `convex/channels/whatsappApi.ts`: text and template payload builders plus `sendWhatsAppPayload` (Meta Graph API, maps error codes 131047/190/template codes to readable messages).
+- `convex/channels/whatsapp.ts`: `sendMessage` and `sendTemplate` actions (sign-in, editor authz via `getSendContext`, decrypted channel token, window check for text, stored outbound message).
+- `convex/channels/whatsappInternal.ts`: `getSendContext`, `recordOutbound`, `getDeliveryContext`, `markDelivered`, `recordDeliveryFailure`, `queueReply`, `deliverMessage` (internal action, scheduled from `answer.respond` and `conversations.ownerReply` for WhatsApp conversations; skipped scheduling under vitest). Ingest now stores `conversations.lastCustomerMessageAt` (schema addition).
+- `conversations.ownerReply` refuses WhatsApp replies when the channel is not connected, the token is missing, or the 24-hour window is closed, and schedules delivery when open. `conversations.get` returns `whatsapp: { connected, windowClosesAt }`.
+- Inbox transcript: WhatsApp owner composer shows the window-closed notice and a template form (name + language) when the window is closed, and a reconnect notice when the channel is disconnected.
+- Verify: `npx convex dev --once` → Convex functions ready (7.61s); `npm run check` → 11 files, 111 tests passed, 0 errors. New tests in `tests/phase5.test.ts` (8): window helper + error mapping, in-window text send with decrypted bearer token and stored message, out-of-window refusal without a Meta call, template send with body parameters outside the window, authz/viewer/disconnected/missing-secret checks, ownerReply window checks, `deliverMessage` success and window-closed failure recorded in transcript and `systemEvents`. Not done: live Meta send (B5); Inbox UI change not viewed in a browser (run `npm run qa:shots` when next checking UI).
 
 ### Phase 5 backend + UI (2026-12-19)
 - T5.1 WhatsApp webhook and signature check: `convex/lib/whatsapp.ts` (`verifyMetaSignature`, `verifyChallenge`, `parseInboundMessages`), `convex/channels/whatsappInternal.ts` (`ingestMessage`, `logWebhookEvent`), `GET/POST /webhooks/whatsapp` in `convex/http.ts`. Verify: `npx convex dev --once` → Convex functions ready (8.9s); `npm run check` → 11 files, 104 tests passed, 0 errors. New tests in `tests/phase5.test.ts` (6): Meta signature accept/reject, challenge verification, payload parsing with media note, ingest + dedupe, conversation reuse, paused handoff with unread count, unknown number ignored with audit event. Not done: live webhook check needs B5 (Meta app/verify token).

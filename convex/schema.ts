@@ -215,6 +215,7 @@ export default defineSchema({
     language: v.optional(v.string()),
     intent: v.optional(v.string()),
     lastMessageAt: v.number(),
+    lastCustomerMessageAt: v.optional(v.number()),
     lastMessagePreview: v.string(),
     unreadForOwner: v.number(),
   })

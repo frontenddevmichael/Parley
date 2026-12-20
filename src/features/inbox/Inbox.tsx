@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useAction, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { BlurFade } from "@/components/motion/Reveal";
 import { formatRelative } from "@/lib/format";
 import { ArrowLeft, Globe, MessageSquare, Send, X } from "@/components/icons";
+import { WHATSAPP_WINDOW_CLOSED_MESSAGE } from "../../../convex/lib/whatsapp";
 
 type Filter = "all" | "needs" | "open" | "resolved";
 
@@ -223,6 +224,7 @@ export function Inbox() {
               status={selected.conversation.status}
               resolvedByBot={selected.conversation.resolvedByBot}
               role={selected.role}
+              whatsapp={selected.whatsapp}
               messages={messages ?? []}
               onBack={() => navigate("/app/inbox")}
               onDetails={() => setDetailsOpen(true)}
@@ -308,6 +310,7 @@ function Transcript({
   status,
   resolvedByBot,
   role,
+  whatsapp,
   messages,
   onBack,
   onDetails,
@@ -319,6 +322,7 @@ function Transcript({
   status: string;
   resolvedByBot: boolean;
   role: string;
+  whatsapp: { connected: boolean; windowClosesAt: number | null } | null;
   messages: MessageRow[];
   onBack: () => void;
   onDetails: () => void;
@@ -327,7 +331,10 @@ function Transcript({
   const handBack = useMutation(api.conversations.handBack);
   const resolve = useMutation(api.conversations.resolve);
   const ownerReply = useMutation(api.conversations.ownerReply);
+  const sendTemplate = useAction(api.channels.whatsapp.sendTemplate);
   const [reply, setReply] = useState("");
+  const [templateName, setTemplateName] = useState("");
+  const [templateLanguage, setTemplateLanguage] = useState("en_US");
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -335,6 +342,9 @@ function Transcript({
 
   const canEdit = role !== "viewer";
   const isEscalated = messages.some((m) => m.role === "bot" && m.meta?.decision === "escalated");
+  const whatsappConnected = channel !== "whatsapp" || Boolean(whatsapp?.connected);
+  const windowClosed =
+    channel === "whatsapp" && (!whatsapp?.windowClosesAt || Date.now() > whatsapp.windowClosesAt);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -462,6 +472,58 @@ function Transcript({
           <p className="text-[13px] text-[var(--text-3)]">This conversation is resolved. New customer messages reopen it.</p>
         ) : !canEdit ? (
           <p className="text-[13px] text-[var(--text-3)]">Viewers can read only.</p>
+        ) : status === "owner" && !whatsappConnected ? (
+          <p className="text-[13px] text-[var(--text-3)]">
+            WhatsApp is not connected.{" "}
+            <Link to={`/app/bots/${botId}/channels`} className="text-[var(--accent)] underline underline-offset-2">
+              Open Channels
+            </Link>{" "}
+            to reconnect it before replying.
+          </p>
+        ) : status === "owner" && windowClosed ? (
+          <div className="flex flex-col gap-2.5">
+            <p role="status" className="text-[13px] leading-5 text-[var(--text-2)]">
+              {WHATSAPP_WINDOW_CLOSED_MESSAGE}
+            </p>
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!templateName.trim() || busy) return;
+                void act(async () => {
+                  await sendTemplate({
+                    conversationId: conversationId as never,
+                    templateName: templateName.trim(),
+                    languageCode: templateLanguage.trim(),
+                  });
+                  setTemplateName("");
+                });
+              }}
+            >
+              <label className="flex min-w-[140px] flex-1 flex-col gap-1 text-[12px] text-[var(--text-2)]">
+                Approved template name
+                <Input
+                  aria-label="Approved template name"
+                  placeholder="e.g. order_update"
+                  value={templateName}
+                  onChange={(e) => setTemplateName(e.target.value)}
+                  className="h-9 text-[13px]"
+                />
+              </label>
+              <label className="flex w-[100px] flex-col gap-1 text-[12px] text-[var(--text-2)]">
+                Language
+                <Input
+                  aria-label="Template language code"
+                  value={templateLanguage}
+                  onChange={(e) => setTemplateLanguage(e.target.value)}
+                  className="h-9 text-[13px]"
+                />
+              </label>
+              <Button type="submit" size="sm" variant="secondary" disabled={busy || !templateName.trim()}>
+                Send template
+              </Button>
+            </form>
+          </div>
         ) : status === "owner" ? (
           <div className="flex flex-col gap-2">
             {isEscalated && (

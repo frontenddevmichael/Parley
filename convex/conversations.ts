@@ -4,6 +4,7 @@ import { mutation, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { requireBotAccess, requireMember } from "./lib/authz";
+import { WHATSAPP_WINDOW_CLOSED_MESSAGE, WHATSAPP_WINDOW_MS, isWithinServiceWindow } from "./lib/whatsapp";
 
 const filterValidator = v.union(v.literal("all"), v.literal("needs"), v.literal("open"), v.literal("resolved"));
 
@@ -101,6 +102,20 @@ export const get = query({
         .withIndex("by_bot", (q) => q.eq("botId", conversation.botId))
         .collect()
     ).find((row) => row.conversationId === conversation._id);
+    let whatsapp: { connected: boolean; windowClosesAt: number | null } | null = null;
+    if (conversation.channel === "whatsapp") {
+      const channel = (
+        await ctx.db
+          .query("channels")
+          .withIndex("by_bot", (q) => q.eq("botId", conversation.botId))
+          .collect()
+      ).find((row) => row.kind === "whatsapp");
+      const last = conversation.lastCustomerMessageAt ?? null;
+      whatsapp = {
+        connected: channel?.status === "connected",
+        windowClosesAt: last ? last + WHATSAPP_WINDOW_MS : null,
+      };
+    }
     return {
       conversation: {
         _id: conversation._id,
@@ -115,6 +130,7 @@ export const get = query({
         lastMessagePreview: conversation.lastMessagePreview,
         unreadForOwner: conversation.unreadForOwner,
       },
+      whatsapp,
       botName: bot.name,
       role: membership.role,
       lead: lead
@@ -268,6 +284,29 @@ export const ownerReply = mutation({
     const content = args.content.trim();
     if (!content) throw new Error("Write a reply first.");
     if (content.length > 2000) throw new Error("Keep the reply under 2000 characters.");
+    if (conversation.channel === "whatsapp") {
+      const channel = (
+        await ctx.db
+          .query("channels")
+          .withIndex("by_bot", (q) => q.eq("botId", conversation.botId))
+          .collect()
+      ).find((row) => row.kind === "whatsapp");
+      if (!channel || channel.status !== "connected") {
+        throw new Error(
+          channel?.error
+            ? `WhatsApp is not connected: ${channel.error}`
+            : "WhatsApp is not connected. Connect it on the Channels screen.",
+        );
+      }
+      const secret = await ctx.db
+        .query("channelSecrets")
+        .withIndex("by_owner", (q) => q.eq("workspaceId", conversation.workspaceId).eq("ownerRef", channel._id))
+        .first();
+      if (!secret) throw new Error("WhatsApp is not connected yet. Connect it on the Channels screen.");
+      if (!isWithinServiceWindow(conversation.lastCustomerMessageAt)) {
+        throw new Error(WHATSAPP_WINDOW_CLOSED_MESSAGE);
+      }
+    }
     const now = Date.now();
     const messageId = await ctx.db.insert("messages", {
       conversationId: conversation._id,
@@ -282,6 +321,13 @@ export const ownerReply = mutation({
       lastMessagePreview: content.slice(0, 140),
       unreadForOwner: 0,
     });
+
+    if (conversation.channel === "whatsapp" && process.env.VITEST !== "true") {
+      await ctx.scheduler.runAfter(0, internal.channels.whatsappInternal.deliverMessage, {
+        conversationId: conversation._id,
+        messageId,
+      });
+    }
 
     let factId: Id<"facts"> | undefined;
     if (args.remember && conversation.status !== "resolved") {
