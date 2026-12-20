@@ -5,7 +5,7 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 ## Current state
 - Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
 - Last completed task: T5.7 owner WhatsApp alerts.
-- Working on: G5 gate (needs human approval). Live WhatsApp and Paystack checks wait on B5/B6 keys.
+- Working on: G5 gate ready for review (needs human approval). Live WhatsApp and Paystack checks wait on B5/B6 keys.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -18,6 +18,47 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - [ ] Set `ENCRYPTION_KEY` (32 bytes, base64) on the dev deployment (B4). Needed before channel secrets (Phase 1/5).
 - [ ] Set `ANTHROPIC_API_KEY`, `EMBEDDINGS_API_KEY`, `EMBEDDINGS_MODEL`, `EMBEDDINGS_API_URL`, `ANSWER_MODEL`, `EXTRACT_MODEL` (B3). Needed now for live Phase 1/2 checks.
 - [ ] Confirm whether docs should stay at repo root or be moved to `docs/01-...` (TASKS/AGENTS refer to `docs/`).
+
+## Gate 5 report (Phase 5: WhatsApp, payments, leads)
+**What was built**
+- WhatsApp Cloud API: `GET/POST /webhooks/whatsapp` with verify-token challenge, `X-Hub-Signature-256` check, payload parsing, dedupe, bot lookup by `phone_number_id`, conversation create/reuse, scheduling `answer.respond`; sending text and templates with the 24-hour service window (`channels/whatsapp.ts`), scheduled delivery from answers and owner replies; Embedded Signup connect flow storing the access token encrypted in `channelSecrets`, status transitions, Disconnect; Channels screen card states and owner alert settings.
+- Catalog: `products.list/upsert/remove` with mirrored confirmed fact; Catalog screen.
+- Payments: Paystack owner key encrypted in `channelSecrets` (`ownerRef: "paystack"`) verified with a real balance call; `payments.createLink` (product or custom Naira), `POST /webhooks/paystack` HMAC-SHA512 verification routed by `metadata.botId`, paid/failed/expired updates, system line and ledger activity; Payments screen and inbox "Create payment link".
+- Leads: `leads.list/settings`, CSV export (`buildLeadsCsv`), Google Sheets Apps Script webhook sync (encrypted URL, `syncedToSheetAt`, `leads.synced_to_sheet` activity), Leads screen with desktop table and mobile cards.
+- Owner alerts: `ownerAlerts.notifyHandoff` creates in-app notifications, sends approved WhatsApp template to opted-in owners/admins, falls back to email and in-app; `users.updateNotify` + Channels "Your owner alerts" card.
+
+**Acceptance criteria (doc 07 Phase 5)**
+- [PENDING B5/B3] Real WhatsApp test number receives a customer message and gets a grounded reply; conversation appears in inbox. Blocked on B5 (Meta app/WhatsApp Business account) and B3 (AI keys). Webhook ingest, inbox storage and reply paths are covered by tests (`tests/phase5.test.ts` 37 tests).
+- [PASS] Webhook requests with bad signatures are rejected. Evidence: `verifyMetaSignature` and `verifyChallenge` tests in `tests/phase5.test.ts`.
+- [PENDING B6] Payment link created, paid in Paystack test mode, status flips to Paid via webhook. Blocked on B6 (Paystack test keys). Mocked Paystack initialize + HMAC webhook tests pass; live test-mode payment not run.
+- [PASS] Leads export and Sheets sync produce correct rows. Evidence: CSV escaping, export action and mocked Sheets sync tests in `tests/phase5.test.ts`; QA screenshots with real dev leads.
+
+**Screenshots index**
+- `docs/qa/T5.4/catalog-light-desktop.png`, `catalog-light-mobile.png`, `catalog-dark-desktop.png`
+- `docs/qa/T5.5/payments-links-light-desktop.png`, `payments-settings-light-desktop.png`, `payments-links-dark-mobile.png`
+- `docs/qa/T5.6/leads-light-desktop.png`, `leads-connect-light-desktop.png`, `leads-dark-mobile.png`
+- `docs/qa/T5.7/owner-alerts-light-desktop.png`, `owner-alerts-dark-mobile.png`
+
+**Deviations from docs**
+- Lead capture uses existing `conversations.updateContact` and `widget.captureContact`; no separate `leads.upsertFromConversation` mutation.
+- Owner WhatsApp alerts use a template configured by env (`WHATSAPP_OWNER_TEMPLATE`, `WHATSAPP_OWNER_TEMPLATE_LANG`); owner alert settings live on the Channels screen until Phase 6 Settings exists.
+- Payments screen has Links and Settings tabs; the Paystack key is entered in Payments rather than Settings.
+- Checkout/subscription billing is deferred to Phase 6 as planned.
+
+**Known issues**
+- Live WhatsApp, Paystack, and template sends not exercised: B5/B6 keys missing. Handoff email live send needs B2.
+- Inbox WhatsApp reply and template form were not exercised against live Meta.
+- Two QA bots share the name `Maison Ola` in dev data (test data, not product data).
+
+**Schema changes (additive only)**
+- `conversations.lastCustomerMessageAt` optional number (T5.2 24-hour window).
+
+**BLOCKERS.md summary**
+- Open: B1 Google OAuth (deferred), B2 Resend keys/sender, B3 AI keys, B4 `ENCRYPTION_KEY`, B5 Meta app/WABA, B6 Paystack keys.
+- Resolved: B7 test login, B8 missing docs, B9 Convex init.
+
+**Spec questions for G5 review**
+- None blocking. Live acceptance items depend on B5/B6 keys; confirm whether to proceed to Phase 6 with those pending.
 
 ## Evidence log
 ### T0.1–T0.2, date 2026-12-19
