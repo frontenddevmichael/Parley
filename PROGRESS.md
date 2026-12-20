@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
-- Last completed task: T5.4 catalog screen and product → fact mirroring.
-- Working on: T5.5 Paystack payment links.
+- Last completed task: T5.5 Paystack payment links.
+- Working on: T5.6 leads list, CSV export, Google Sheets sync.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -54,6 +54,16 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - UI: `/app/bots/:botId/sandbox` (chat bubbles, persona/language selectors, source chips, inspector, Wrong? flows, test cases), `/interview` (question, chips, coverage), `/personality` (tone, languages, greeting/sign-off, proactivity), `/rules` (avoid topics, escalate-on phrases, business hours, after-hours message). Sidebar links enabled.
 - QA: `qa/phase2-shots.mjs` saved 7 PNGs in `docs/qa/T2/`; viewed sandbox (plain AI-not-configured message), interview, personality, rules, dark mobile sandbox.
 - T2.3 (2026-12-19): added `convex/lib/promptWrap.ts`; `wrapCustomerMessage`, `wrapFacts`, `wrapSourceText`, and the interview answer wrap now strip nested open/close tags before fencing. `tests/phase2-injection.test.ts` covers fake closing tags, forced handoff on injected refund text, unseen-amount post-check on injected answer, answer-prompt rule order, and a fetch-mocked source extraction that keeps the injected page in one data block and saves only pending facts. Final check: 8 files, 71 tests pass; build passes; Convex deployed.
+
+### T5.5 Paystack payment links (2026-12-20)
+- `convex/lib/paystack.ts`: HMAC-SHA512 webhook signature check, `verifyPaystackKey` (test call to `/balance`), `initializePaystackTransaction` with readable key/API errors.
+- `convex/payments.ts`: `settings` query, `saveKey` action (editor authz, key format check, test call, encrypted into `channelSecrets` with ownerRef `paystack`, logs `payments.connected`), `list` and `listByConversation` queries, `createLink` action (editor authz, owner key, product or custom amount, placeholder email `{conversationId}@pay.parley.invalid`, metadata `{ conversationId, botId }`, stores pending link, posts "Pay here: URL" as an owner message, schedules WhatsApp delivery, logs `payment.link_created`).
+- `convex/paymentsInternal.ts`: `prepareSaveKey`, `storeKey`, `prepareCreateLink`, `recordLink`, `webhookContext`, `applyWebhook` (paid/failed/expired updates; `charge.success` writes "Payment received: ₦X." system line and `payment.paid` activity once).
+- `convex/http.ts`: `POST /webhooks/paystack` verifies the HMAC with the workspace key routed by `metadata.botId` (platform `PAYSTACK_SECRET_KEY` when no bot metadata), returns 401 on bad signature, updates by reference.
+- Payments screen `/app/payments` with Links (table on desktop, cards on phone, empty state linking to Catalog) and Settings (paste secret key, connect/update, webhook URL). Sidebar, breadcrumb and palette entries added.
+- Inbox context panel: payment link list with status chips and a "Create payment link" form (product select or custom Naira amount); errors link to Payments when Paystack is not connected.
+- QA: `qa/payments-shots.mjs` saved `docs/qa/T5.5/payments-links-light-desktop.png`, `payments-settings-light-desktop.png`, `payments-links-dark-mobile.png`. Viewed all three: empty state, settings form and real webhook URL render correctly in light and dark.
+- Verify: `npx convex dev --once` → Convex functions ready (7.36s); `npm run check` → 11 files, 124 tests passed, 0 errors; `npm run build` passed. New tests in `tests/phase5.test.ts` (5): HMAC-SHA512 signature accept/reject, saveKey test-call/encryption/authz, createLink initialize + stored link + product pricing, placeholder email + errors + authz, webhook paid/failed/idempotent updates. Not done: live Paystack call (B6); Inbox payment form not viewed in a browser.
 
 ### T5.4 Catalog screen and product → fact mirroring (2026-12-20)
 - `convex/products.ts`: `list` query (viewer authz, image URLs via storage), `generateImageUploadUrl`, `upsert` mutation (editor authz, validates name/price kobo/description, creates or updates a confirmed `products` fact, clears embedding for re-embed, logs `product.created`/`product.updated`), `remove` mutation (deletes the product and its mirrored fact, logs `product.removed`). Cross-bot product ids are rejected.

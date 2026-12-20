@@ -4,6 +4,8 @@ import { internal } from "./_generated/api";
 import { auth } from "./auth";
 import { rateLimiter } from "./lib/ratelimit";
 import { parseInboundMessages, verifyChallenge, verifyMetaSignature } from "./lib/whatsapp";
+import { decrypt } from "./lib/crypto";
+import { verifyPaystackSignature } from "./lib/paystack";
 
 const http = httpRouter();
 
@@ -130,6 +132,61 @@ http.route({
       }
     }
     return json({ received: messages.length }, 200, {});
+  }),
+});
+
+http.route({
+  path: "/webhooks/paystack",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const rawBody = await request.text();
+    const signature = request.headers.get("x-paystack-signature");
+    if (!signature) return json({ error: "Missing signature." }, 401, {});
+    let payload: {
+      event?: unknown;
+      data?: {
+        reference?: unknown;
+        amount?: unknown;
+        metadata?: { botId?: unknown };
+      };
+    };
+    try {
+      payload = JSON.parse(rawBody) as typeof payload;
+    } catch {
+      return json({ error: "Invalid payload." }, 400, {});
+    }
+    const botId = typeof payload.data?.metadata?.botId === "string" ? payload.data.metadata.botId : null;
+    let secret: string;
+    if (botId) {
+      const context: {
+        workspaceId: string;
+        secret: { ciphertext: string; iv: string } | null;
+      } | null = await ctx.runQuery(internal.paymentsInternal.webhookContext, { botId });
+      if (!context?.secret) {
+        return json({ error: "Paystack is not configured for this workspace." }, 401, {});
+      }
+      try {
+        secret = await decrypt(context.secret);
+      } catch {
+        return json({ error: "Paystack is not configured." }, 503, {});
+      }
+    } else {
+      const platform = process.env.PAYSTACK_SECRET_KEY;
+      if (!platform) return json({ error: "Paystack is not configured." }, 503, {});
+      secret = platform;
+    }
+    const valid = await verifyPaystackSignature(rawBody, signature, secret);
+    if (!valid) return json({ error: "Invalid signature." }, 401, {});
+    const event = typeof payload.event === "string" ? payload.event : "";
+    const reference = typeof payload.data?.reference === "string" ? payload.data.reference : "";
+    if (event && reference) {
+      await ctx.runMutation(internal.paymentsInternal.applyWebhook, {
+        event,
+        reference,
+        ...(typeof payload.data?.amount === "number" ? { amountKobo: payload.data.amount } : {}),
+      });
+    }
+    return json({ received: true }, 200, {});
   }),
 });
 

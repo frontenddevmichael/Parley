@@ -13,6 +13,7 @@ import { Interview } from "./features/interview/Interview";
 import { Personality } from "./features/settings/Personality";
 import { Rules } from "./features/settings/Rules";
 import { Catalog } from "./features/settings/Catalog";
+import { Payments } from "./features/payments/Payments";
 import { Inbox } from "./features/inbox/Inbox";
 import { Unanswered } from "./features/unanswered/Unanswered";
 import { WidgetCustomizer } from "./features/widget/WidgetCustomizer";
@@ -81,6 +82,7 @@ export default function App() {
           <Route path="inbox/:conversationId" element={<Inbox />} />
           <Route path="unanswered" element={<Unanswered />} />
           <Route path="insights" element={<Insights />} />
+          <Route path="payments" element={<Payments />} />
           <Route path="ask" element={<Ask />} />
           <Route path="activity" element={<Ledger />} />
         </Route>

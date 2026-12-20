@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
 import { BlurFade } from "@/components/motion/Reveal";
-import { formatRelative } from "@/lib/format";
+import { formatNaira, formatRelative } from "@/lib/format";
 import { ArrowLeft, Globe, MessageSquare, Send, X } from "@/components/icons";
 import { WHATSAPP_WINDOW_CLOSED_MESSAGE } from "../../../convex/lib/whatsapp";
 
@@ -291,6 +291,12 @@ export function Inbox() {
       )}
     </BlurFade>
   );
+}
+
+function parseNairaToKobo(value: string): number | null {
+  const cleaned = value.replace(/[₦,\s]/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  return Math.round(Number(cleaned) * 100);
 }
 
 type MessageRow = {
@@ -594,6 +600,14 @@ function ContextPanel({
   messages: MessageRow[];
 }) {
   const updateContact = useMutation(api.conversations.updateContact);
+  const paymentLinks = useQuery(api.payments.listByConversation, { conversationId: conversationId as never });
+  const products = useQuery(api.products.list, { botId: botId as never });
+  const createLink = useAction(api.payments.createLink);
+  const [linkFormOpen, setLinkFormOpen] = useState(false);
+  const [linkProductId, setLinkProductId] = useState("");
+  const [linkAmount, setLinkAmount] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [name, setName] = useState(visitor.name ?? "");
   const [phone, setPhone] = useState(visitor.phone ?? "");
   const [email, setEmail] = useState(visitor.email ?? "");
@@ -620,6 +634,33 @@ function ContextPanel({
       setError(err instanceof Error ? err.message : "Could not save contact details.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const submitLink = async () => {
+    if (linkBusy) return;
+    setLinkError(null);
+    let amountKobo: number | null = null;
+    if (!linkProductId) {
+      amountKobo = parseNairaToKobo(linkAmount);
+      if (amountKobo === null) {
+        setLinkError("Enter an amount like 2500 or 2500.50.");
+        return;
+      }
+    }
+    setLinkBusy(true);
+    try {
+      await createLink({
+        conversationId: conversationId as never,
+        ...(linkProductId ? { productId: linkProductId as never } : { amountKobo: amountKobo! }),
+      });
+      setLinkFormOpen(false);
+      setLinkProductId("");
+      setLinkAmount("");
+    } catch (err) {
+      setLinkError(err instanceof Error ? err.message : "Could not create the payment link.");
+    } finally {
+      setLinkBusy(false);
     }
   };
 
@@ -691,8 +732,106 @@ function ContextPanel({
       </div>
 
       <div>
-        <h2 className="text-[15px] font-semibold">Payment links</h2>
-        <p className="mt-1 text-[13px] text-[var(--text-3)]">No payment links yet. Payment links arrive in Phase 5.</p>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[15px] font-semibold">Payment links</h2>
+          {canEdit && !linkFormOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setLinkError(null);
+                setLinkFormOpen(true);
+              }}
+              className="cursor-pointer border-0 bg-transparent text-[12px] text-[var(--accent)] underline underline-offset-2"
+            >
+              Create payment link
+            </button>
+          )}
+        </div>
+        {linkFormOpen && canEdit && (
+          <form
+            className="mt-2 flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitLink();
+            }}
+          >
+            <select
+              aria-label="Product for payment link"
+              value={linkProductId}
+              onChange={(e) => setLinkProductId(e.target.value)}
+              className="h-9 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2 text-[13px]"
+            >
+              <option value="">Custom amount</option>
+              {(products?.products ?? []).map((product) => (
+                <option key={product._id} value={product._id}>
+                  {product.name} · {formatNaira(product.priceKobo)}
+                </option>
+              ))}
+            </select>
+            {!linkProductId && (
+              <Input
+                aria-label="Payment amount in Naira"
+                value={linkAmount}
+                onChange={(e) => setLinkAmount(e.target.value)}
+                placeholder="Amount in Naira, e.g. 2500"
+                inputMode="decimal"
+                className="h-9 text-[13px]"
+              />
+            )}
+            <div className="flex gap-2">
+              <Button type="submit" size="sm" disabled={linkBusy}>
+                {linkBusy ? "Creating…" : "Create link"}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setLinkFormOpen(false)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
+        {linkError && (
+          <p role="alert" className="mt-2 text-[12px] font-medium text-[var(--danger)]">
+            {linkError}{" "}
+            {/Paystack is not connected/i.test(linkError) && (
+              <Link to="/app/payments" className="text-[var(--accent)] underline underline-offset-2">
+                Open Payments
+              </Link>
+            )}
+          </p>
+        )}
+        {paymentLinks === undefined ? (
+          <Skeleton className="mt-2 h-10 w-full" />
+        ) : paymentLinks.links.length === 0 ? (
+          <p className="mt-1 text-[13px] text-[var(--text-3)]">No payment links yet.</p>
+        ) : (
+          <ul className="mt-2 flex flex-col gap-2">
+            {paymentLinks.links.map((link) => (
+              <li
+                key={link._id}
+                className="flex items-center justify-between gap-2 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2.5 py-2 text-[13px]"
+              >
+                <span className="min-w-0">
+                  <span className="tabular block font-medium">{formatNaira(link.amountKobo)}</span>
+                  <span className="block truncate text-[12px] text-[var(--text-3)]">
+                    {link.productName ?? "Custom amount"}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <Chip tone={link.status === "paid" ? "success" : link.status === "failed" ? "danger" : "warn"}>
+                    {link.status === "paid" ? "Paid" : link.status === "failed" ? "Failed" : link.status === "expired" ? "Expired" : "Pending"}
+                  </Chip>
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[12px] text-[var(--accent)] underline underline-offset-2"
+                  >
+                    Open
+                  </a>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </div>
   );

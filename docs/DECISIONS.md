@@ -59,6 +59,12 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
 
+## 2026-12-20, Phase 5 payments
+- **Owner Paystack keys live in `channelSecrets` with `ownerRef: "paystack"`**, encrypted with `ENCRYPTION_KEY`. `payments.saveKey` is an action because it verifies the key with a real `GET /balance` call before storing it.
+- **Owner payment webhooks route by `metadata.botId`.** `POST /webhooks/paystack` loads that bot's workspace key, decrypts it, and checks the HMAC-SHA512 `x-paystack-signature`. Events without bot metadata use the platform `PAYSTACK_SECRET_KEY` (subscriptions arrive in Phase 6).
+- **`payments.createLink` posts the URL into the conversation** as an owner message ("Pay here: …") and schedules WhatsApp delivery, so both the inbox and the customer see the link. Paid webhooks add a system line "Payment received: ₦X." and `payment.paid` ledger activity; repeated success events are ignored.
+- **Payments is in the Analyze sidebar group** because the screen has no other natural entry point in the v1 nav spec.
+
 ## 2026-12-20, Phase 5 catalog
 - **Each product keeps one mirrored confirmed fact in `facts` (`category: "products"`, `origin: "manual"`) linked by `products.factId`.** Upsert updates the same fact's statement (clearing its embedding so it re-embeds) or creates it when missing; remove deletes the product and its fact. Statement format: `<name> costs ₦X. <description>` or `<name> is currently unavailable. <description>`.
 - **Catalog prices are entered in Naira and stored as integer kobo**; the form accepts `2500` or `2500.50` and rejects other input. Product image upload uses Convex storage with a 5 MB image-only guard on the client.

@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { decrypt, encrypt } from "../convex/lib/crypto";
+import { verifyPaystackSignature } from "../convex/lib/paystack";
 import {
   WHATSAPP_WINDOW_CLOSED_MESSAGE,
   WHATSAPP_WINDOW_MS,
@@ -853,5 +854,296 @@ describe("phase 5: catalog and product fact mirroring", () => {
     await expect(
       asUser(t, owner).mutation(api.products.remove, { productId: productId as never }),
     ).rejects.toThrow(/access|Product not found/);
+  });
+});
+
+describe("phase 5: Paystack payment links", () => {
+  const PAYSTACK_KEY = "sk_test_1234567890abcdef";
+
+  async function seedPaymentConversation(
+    t: ReturnType<typeof setup>,
+    opts: { botId: string; workspaceId: string; email?: string },
+  ) {
+    return await t.run(async (ctx) => {
+      return await ctx.db.insert("conversations", {
+        botId: opts.botId as never,
+        workspaceId: opts.workspaceId as never,
+        channel: "widget",
+        visitor: {
+          label: "Ada",
+          ...(opts.email ? { email: opts.email } : { phone: "2348012345678" }),
+        },
+        status: "owner",
+        resolvedByBot: false,
+        lastMessageAt: Date.now(),
+        lastMessagePreview: "Hello",
+        unreadForOwner: 0,
+      });
+    });
+  }
+
+  async function seedPaymentBot(t: ReturnType<typeof setup>) {
+    const owner = await createUser(t, "amaka@example.com");
+    const workspaceId = await createWorkspaceFor(t, owner, "Maison Ola");
+    const botId = await asUser(t, owner).mutation(api.bots.create, {
+      workspaceId: workspaceId as never,
+      name: "Shop assistant",
+    });
+    return { owner, workspaceId, botId };
+  }
+
+  test("Paystack webhook signature accepts the exact HMAC-SHA512 and rejects tampering or a missing secret", async () => {
+    const secret = "sk_test_secret";
+    const body = JSON.stringify({ event: "charge.success", data: { reference: "ref" } });
+    const signature = createHmac("sha512", secret).update(body).digest("hex");
+    await expect(verifyPaystackSignature(body, signature, secret)).resolves.toBe(true);
+    await expect(verifyPaystackSignature(`${body} `, signature, secret)).resolves.toBe(false);
+    await expect(verifyPaystackSignature(body, createHmac("sha512", "other").update(body).digest("hex"), secret)).resolves.toBe(false);
+    await expect(verifyPaystackSignature(body, "abc", secret)).resolves.toBe(false);
+    await expect(verifyPaystackSignature(body, null, secret)).resolves.toBe(false);
+    await expect(verifyPaystackSignature(body, signature, undefined)).resolves.toBe(false);
+  });
+
+  test("saveKey verifies the key with a test call, encrypts it, and enforces editor access", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId } = await seedPaymentBot(t);
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    const outsider = await createUser(t, "bob@example.com");
+
+    const fetchMock = mockMetaFetch({ status: true, data: [] });
+    await expect(
+      asUser(t, owner).action(api.payments.saveKey, { workspaceId: workspaceId as never, key: "not-a-key" }),
+    ).rejects.toThrow(/Paystack secret key/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(
+      asUser(t, viewer).action(api.payments.saveKey, { workspaceId: workspaceId as never, key: PAYSTACK_KEY }),
+    ).rejects.toThrow(/permission/);
+    await expect(
+      asUser(t, outsider).action(api.payments.saveKey, { workspaceId: workspaceId as never, key: PAYSTACK_KEY }),
+    ).rejects.toThrow(/access/);
+
+    mockMetaFetch({ status: false, message: "Invalid key" }, 401);
+    await expect(
+      asUser(t, owner).action(api.payments.saveKey, { workspaceId: workspaceId as never, key: PAYSTACK_KEY }),
+    ).rejects.toThrow(/Paystack rejected the key/);
+    const afterBad = await t.run(async (ctx) => ctx.db.query("channelSecrets").collect());
+    expect(afterBad).toHaveLength(0);
+
+    const goodFetch = mockMetaFetch({ status: true, data: [] });
+    const result = await asUser(t, owner).action(api.payments.saveKey, {
+      workspaceId: workspaceId as never,
+      key: PAYSTACK_KEY,
+    });
+    expect(result.configured).toBe(true);
+    const [url, init] = goodFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.paystack.co/balance");
+    expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${PAYSTACK_KEY}`);
+    const state = await t.run(async (ctx) => ({
+      secrets: await ctx.db.query("channelSecrets").collect(),
+      activity: await ctx.db.query("activity").collect(),
+    }));
+    expect(state.secrets).toHaveLength(1);
+    expect(state.secrets[0]).toMatchObject({ workspaceId, ownerRef: "paystack" });
+    expect(state.secrets[0].ciphertext).not.toContain(PAYSTACK_KEY);
+    expect(await decrypt(state.secrets[0], TEST_ENCRYPTION_KEY)).toBe(PAYSTACK_KEY);
+    expect(state.activity.some((a) => a.action === "payments.connected")).toBe(true);
+
+    const settings = await asUser(t, owner).query(api.payments.settings, { workspaceId: workspaceId as never });
+    expect(settings).toMatchObject({ configured: true, role: "owner" });
+  });
+
+  test("createLink initializes Paystack, stores a pending link, and posts the URL in the conversation", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId, botId } = await seedPaymentBot(t);
+    await storeSecret(t, workspaceId, "paystack", PAYSTACK_KEY);
+    const conversationId = await seedPaymentConversation(t, {
+      botId, workspaceId, email: "ada@example.com",
+    });
+    const fetchMock = mockMetaFetch({
+      status: true,
+      data: { authorization_url: "https://checkout.paystack.com/abc", access_code: "abc", reference: "parley_ref" },
+    });
+
+    const created = await asUser(t, owner).action(api.payments.createLink, {
+      conversationId: conversationId as never,
+      amountKobo: 250_000,
+    });
+    expect(created).toMatchObject({ url: "https://checkout.paystack.com/abc", reference: "parley_ref" });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.paystack.co/transaction/initialize");
+    expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${PAYSTACK_KEY}`);
+    const body = JSON.parse(String(init.body)) as {
+      email: string;
+      amount: number;
+      reference: string;
+      metadata: { conversationId: string; botId: string };
+    };
+    expect(body).toMatchObject({
+      email: "ada@example.com",
+      amount: 250_000,
+      metadata: { conversationId, botId },
+    });
+    expect(body.reference).toMatch(/^parley_/);
+
+    const state = await t.run(async (ctx) => ({
+      links: await ctx.db.query("paymentLinks").collect(),
+      messages: await ctx.db.query("messages").collect(),
+      activity: await ctx.db.query("activity").collect(),
+      conversations: await ctx.db.query("conversations").collect(),
+    }));
+    expect(state.links).toHaveLength(1);
+    expect(state.links[0]).toMatchObject({
+      conversationId,
+      botId,
+      workspaceId,
+      amountKobo: 250_000,
+      reference: "parley_ref",
+      url: "https://checkout.paystack.com/abc",
+      status: "pending",
+    });
+    expect(state.messages.some((m) => m.role === "owner" && m.content === "Pay here: https://checkout.paystack.com/abc")).toBe(true);
+    expect(state.conversations[0].lastMessagePreview).toBe("Pay here: https://checkout.paystack.com/abc");
+    expect(state.activity.some((a) => a.action === "payment.link_created")).toBe(true);
+
+    const product = await asUser(t, owner).mutation(api.products.upsert, {
+      botId, name: "Ankara wrap dress", priceKobo: 2_500_000, available: true,
+    });
+    const productFetch = mockMetaFetch({
+      status: true,
+      data: { authorization_url: "https://checkout.paystack.com/prod", reference: "parley_prod" },
+    });
+    await asUser(t, owner).action(api.payments.createLink, {
+      conversationId: conversationId as never,
+      productId: product.productId as never,
+    });
+    const [, productInit] = productFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(productInit.body))).toMatchObject({ amount: 2_500_000 });
+    const productLink = await t.run(async (ctx) =>
+      ctx.db.query("paymentLinks").withIndex("by_reference", (q) => q.eq("reference", "parley_prod")).first(),
+    );
+    expect(productLink).toMatchObject({ productId: product.productId, amountKobo: 2_500_000 });
+  });
+
+  test("createLink uses a placeholder email, reports Paystack errors, and enforces authz", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId, botId } = await seedPaymentBot(t);
+    const conversationId = await seedPaymentConversation(t, { botId, workspaceId });
+
+    await expect(
+      asUser(t, owner).action(api.payments.createLink, {
+        conversationId: conversationId as never,
+        amountKobo: 250_000,
+      }),
+    ).rejects.toThrow(/Paystack is not connected/);
+
+    await storeSecret(t, workspaceId, "paystack", PAYSTACK_KEY);
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    const outsider = await createUser(t, "bob@example.com");
+    await expect(
+      asUser(t, viewer).action(api.payments.createLink, {
+        conversationId: conversationId as never,
+        amountKobo: 250_000,
+      }),
+    ).rejects.toThrow(/permission/);
+    await expect(
+      asUser(t, outsider).action(api.payments.createLink, {
+        conversationId: conversationId as never,
+        amountKobo: 250_000,
+      }),
+    ).rejects.toThrow(/access/);
+
+    mockMetaFetch({ status: false, message: "Invalid amount" }, 400);
+    await expect(
+      asUser(t, owner).action(api.payments.createLink, {
+        conversationId: conversationId as never,
+        amountKobo: 250_000,
+      }),
+    ).rejects.toThrow(/Paystack could not create the link: Invalid amount/);
+    await expect(
+      asUser(t, owner).action(api.payments.createLink, {
+        conversationId: conversationId as never,
+        amountKobo: 50,
+      }),
+    ).rejects.toThrow(/at least/);
+
+    const fetchMock = mockMetaFetch({
+      status: true,
+      data: { authorization_url: "https://checkout.paystack.com/x", reference: "parley_x" },
+    });
+    await asUser(t, owner).action(api.payments.createLink, {
+      conversationId: conversationId as never,
+      amountKobo: 250_000,
+    });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      email: `${conversationId}@pay.parley.invalid`,
+    });
+    const links = await t.run(async (ctx) => ctx.db.query("paymentLinks").collect());
+    expect(links).toHaveLength(1);
+  });
+
+  test("webhook updates a link to paid with a transcript line and activity, and failed charges mark the link failed", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { workspaceId, botId } = await seedPaymentBot(t);
+    await storeSecret(t, workspaceId, "paystack", PAYSTACK_KEY);
+    const conversationId = await seedPaymentConversation(t, { botId, workspaceId });
+
+    const context = await t.query(internal.paymentsInternal.webhookContext, { botId });
+    expect(context?.secret).toBeTruthy();
+    expect(await decrypt(context!.secret!, TEST_ENCRYPTION_KEY)).toBe(PAYSTACK_KEY);
+
+    await t.mutation(internal.paymentsInternal.recordLink, {
+      conversationId: conversationId as never,
+      botId: botId as never,
+      workspaceId: workspaceId as never,
+      amountKobo: 250_000,
+      reference: "ref_paid",
+      url: "https://checkout.paystack.com/paid",
+    });
+    const paid = await t.mutation(internal.paymentsInternal.applyWebhook, {
+      event: "charge.success",
+      reference: "ref_paid",
+      amountKobo: 250_000,
+    });
+    expect(paid).toEqual({ updated: true, status: "paid" });
+    const again = await t.mutation(internal.paymentsInternal.applyWebhook, {
+      event: "charge.success",
+      reference: "ref_paid",
+      amountKobo: 250_000,
+    });
+    expect(again).toEqual({ updated: false, status: "paid" });
+
+    await t.mutation(internal.paymentsInternal.recordLink, {
+      conversationId: conversationId as never,
+      botId: botId as never,
+      workspaceId: workspaceId as never,
+      amountKobo: 500_000,
+      reference: "ref_failed",
+      url: "https://checkout.paystack.com/failed",
+    });
+    const failed = await t.mutation(internal.paymentsInternal.applyWebhook, {
+      event: "charge.failed",
+      reference: "ref_failed",
+    });
+    expect(failed).toEqual({ updated: true, status: "failed" });
+
+    const state = await t.run(async (ctx) => ({
+      links: await ctx.db.query("paymentLinks").collect(),
+      messages: await ctx.db.query("messages").collect(),
+      activity: await ctx.db.query("activity").collect(),
+    }));
+    const paidLink = state.links.find((l) => l.reference === "ref_paid");
+    expect(paidLink).toMatchObject({ status: "paid" });
+    expect(paidLink?.paidAt).toBeTypeOf("number");
+    expect(state.links.find((l) => l.reference === "ref_failed")).toMatchObject({ status: "failed" });
+    const paidLines = state.messages.filter((m) => m.role === "system" && m.content === "Payment received: ₦2,500.");
+    expect(paidLines).toHaveLength(1);
+    expect(state.activity.some((a) => a.action === "payment.paid")).toBe(true);
   });
 });
