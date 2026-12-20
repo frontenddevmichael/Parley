@@ -69,6 +69,17 @@ Work top to bottom. One task per loop. Format: `[ ] ID: task. Verify: command or
 
 ## Phase 4: Overview, insights, freshness, ledger, assistant
 T4.1 `insights.rollupDaily` + queries. T4.2 Overview screen. T4.3 Insights screen. T4.4 weekly digest. T4.5 freshness (re-crawl diff, stale, conflicts). T4.6 ledger screen + rollback. T4.7 Ask Parley with proposed actions. T4.8 setup checklist logic. T4.9 command palette content. G4 gate.
+(Implemented and covered by `tests/phase4.test.ts`; not yet checked off or gated.)
+
+## Phase 5: WhatsApp, payments, leads
+- [x] T5.1 WhatsApp webhook (`GET/POST /webhooks/whatsapp`): verify token challenge, `X-Hub-Signature-256` check, payload parsing, dedupe by `channelMessageId`, bot lookup via `channels.by_external`, conversation create/reuse, store message, schedule `answer.respond`. Verify: tests in `tests/phase5.test.ts` (signature, challenge, parser, ingest, dedupe, paused, unknown number).
+- [ ] T5.2 WhatsApp sending and 24-hour window rules (`channels/whatsapp.ts` `sendMessage`/`sendTemplate`): text inside the window, template outside it, clear window-closed error in the UI. Verify: mocked Meta API tests for in-window, out-of-window, and template sends.
+- [ ] T5.3 WhatsApp embedded signup connect flow: store the access token encrypted in `channelSecrets`, channel status transitions with human-readable errors, Disconnect. Verify: tests for authz and not-configured state; Channels card states.
+- [ ] T5.4 Catalog screen and product → fact mirroring (`products.list/upsert/remove`). Verify: upsert and remove update the mirrored confirmed fact; tests + qa shots.
+- [ ] T5.5 Paystack payment links: encrypted owner key, `payments.createLink`, `POST /webhooks/paystack` signature check and paid update, Payments screen (Links, Settings), "Create payment link" in the inbox. Verify: HMAC webhook tests, mocked Paystack initialize, status flips to paid.
+- [ ] T5.6 Leads list, CSV export, Google Sheets sync. Verify: tests for rows and `syncedToSheetAt`; qa shots.
+- [ ] T5.7 Owner WhatsApp alerts (approved template, email and in-app fallback). Verify: tests for template send, fallback when template or keys are missing.
+- [ ] G5 GATE 5: run `/gate`. Acceptance: doc 07 Phase 5. Live WhatsApp and Paystack checks wait on B5/B6 keys.
 
 ## Phase 5: WhatsApp, payments, leads
 T5.1 WhatsApp webhook + signature check. T5.2 sending and window rules. T5.3 embedded signup connect flow. T5.4 catalog screen + mirroring. T5.5 Paystack links + webhook. T5.6 payments screen. T5.7 leads list, CSV, Sheets sync. T5.8 owner WhatsApp alerts. G5 gate.

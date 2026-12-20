@@ -3,6 +3,7 @@ import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { auth } from "./auth";
 import { rateLimiter } from "./lib/ratelimit";
+import { parseInboundMessages, verifyChallenge, verifyMetaSignature } from "./lib/whatsapp";
 
 const http = httpRouter();
 
@@ -60,6 +61,75 @@ http.route({
       const message = error instanceof Error ? error.message : "This widget cannot start.";
       return json({ error: message }, 403, corsHeaders(origin));
     }
+  }),
+});
+
+http.route({
+  path: "/webhooks/whatsapp",
+  method: "GET",
+  handler: httpAction(async (_ctx, request) => {
+    const url = new URL(request.url);
+    const verifyToken = process.env.META_VERIFY_TOKEN;
+    if (!verifyToken) {
+      return new Response("WhatsApp is not configured.", { status: 503 });
+    }
+    const challenge = verifyChallenge({
+      mode: url.searchParams.get("hub.mode"),
+      token: url.searchParams.get("hub.verify_token"),
+      challenge: url.searchParams.get("hub.challenge"),
+      verifyToken,
+    });
+    if (!challenge) {
+      return new Response("Verification failed.", { status: 403 });
+    }
+    return new Response(challenge, {
+      status: 200,
+      headers: { "content-type": "text/plain" },
+    });
+  }),
+});
+
+http.route({
+  path: "/webhooks/whatsapp",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const appSecret = process.env.META_APP_SECRET;
+    if (!appSecret) {
+      return json({ error: "WhatsApp is not configured." }, 503, {});
+    }
+    const rawBody = await request.text();
+    const valid = await verifyMetaSignature(
+      rawBody,
+      request.headers.get("x-hub-signature-256"),
+      appSecret,
+    );
+    if (!valid) {
+      await ctx.runMutation(internal.channels.whatsappInternal.logWebhookEvent, {
+        level: "warn",
+        message: "Rejected a WhatsApp webhook with a bad signature.",
+      });
+      return json({ error: "Invalid signature." }, 401, {});
+    }
+    let payload: unknown;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return json({ error: "Invalid payload." }, 400, {});
+    }
+    const messages = parseInboundMessages(payload);
+    for (const message of messages) {
+      try {
+        await ctx.runMutation(internal.channels.whatsappInternal.ingestMessage, message);
+      } catch (error) {
+        await ctx.runMutation(internal.channels.whatsappInternal.logWebhookEvent, {
+          level: "error",
+          message: `Could not store a WhatsApp message: ${
+            error instanceof Error ? error.message.slice(0, 160) : "unknown error"
+          }`,
+        });
+      }
+    }
+    return json({ received: messages.length }, 200, {});
   }),
 });
 

@@ -3,14 +3,14 @@
 The agent's memory. Keep "Current state" under 60 lines; archive older entries to `docs/progress-archive.md`.
 
 ## Current state
-- Phase: 3 (Widget, inbox, unanswered, learning loop) — core built without AI keys
-- Last completed task: Phase 3 backend, widget bundle, inbox, unanswered, customizer, channels, notifications
-- Working on: Gate 3 acceptance; live answer streaming and audience sense once B3 keys exist
+- Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
+- Last completed task: T5.1 WhatsApp webhook and signature check.
+- Working on: T5.2 WhatsApp sending and 24-hour window rules.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
-- Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Recharts, Lucide, Convex + Convex Auth, convex-test + vitest, Playwright
+- Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
 - Google SSO is deferred by the user; email-code auth waits on Resend keys
-- Known issues: AI keys (B3) are missing on dev, so widget answers escalate plainly instead of answering from facts; extraction, embeddings, and interview extraction are also off. Resend keys (B2) are missing, so handoff email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Overview stat cards are zero-state until Phase 4. Two QA bots share the name Maison Ola in dev.
+- Known issues: AI keys (B3) are missing on dev, so widget answers escalate plainly instead of answering from facts; extraction, embeddings, and interview extraction are also off. Resend keys (B2) are missing, so handoff email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Two QA bots share the name Maison Ola in dev. WhatsApp connection/sending and Paystack keys (B5/B6) are missing, so Phase 5 live checks are pending.
 
 ## Needs human
 - [~] Google SSO deferred by the user (B1). Not needed for Phase 1.
@@ -54,6 +54,9 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - UI: `/app/bots/:botId/sandbox` (chat bubbles, persona/language selectors, source chips, inspector, Wrong? flows, test cases), `/interview` (question, chips, coverage), `/personality` (tone, languages, greeting/sign-off, proactivity), `/rules` (avoid topics, escalate-on phrases, business hours, after-hours message). Sidebar links enabled.
 - QA: `qa/phase2-shots.mjs` saved 7 PNGs in `docs/qa/T2/`; viewed sandbox (plain AI-not-configured message), interview, personality, rules, dark mobile sandbox.
 - T2.3 (2026-12-19): added `convex/lib/promptWrap.ts`; `wrapCustomerMessage`, `wrapFacts`, `wrapSourceText`, and the interview answer wrap now strip nested open/close tags before fencing. `tests/phase2-injection.test.ts` covers fake closing tags, forced handoff on injected refund text, unseen-amount post-check on injected answer, answer-prompt rule order, and a fetch-mocked source extraction that keeps the injected page in one data block and saves only pending facts. Final check: 8 files, 71 tests pass; build passes; Convex deployed.
+
+### Phase 5 backend + UI (2026-12-19)
+- T5.1 WhatsApp webhook and signature check: `convex/lib/whatsapp.ts` (`verifyMetaSignature`, `verifyChallenge`, `parseInboundMessages`), `convex/channels/whatsappInternal.ts` (`ingestMessage`, `logWebhookEvent`), `GET/POST /webhooks/whatsapp` in `convex/http.ts`. Verify: `npx convex dev --once` → Convex functions ready (8.9s); `npm run check` → 11 files, 104 tests passed, 0 errors. New tests in `tests/phase5.test.ts` (6): Meta signature accept/reject, challenge verification, payload parsing with media note, ingest + dedupe, conversation reuse, paused handoff with unread count, unknown number ignored with audit event. Not done: live webhook check needs B5 (Meta app/verify token).
 
 ### Phase 3 backend + UI (2026-12-19)
 - Backend: `conversations.ts` (`list` paginated + filters + search, `needsCount`, `get`, `messages`, `markRead`, `takeOver`, `handBack`, `resolve`, `ownerReply` with remember-to-fact, `updateContact`), `widget.ts` (`send`, `history`, `captureContact`, `heartbeat`), `widgetInternal.ts` (`sessionForToken`, `createSession`, `prepareTurn`, `markHandoff`), `handoffEmail.ts` + `handoffEmailInternal.ts`, `/widget/session` POST/OPTIONS in `http.ts` with origin allow-list and rate limit, schema additions (`widget.showSources`, `conversations.by_workspace_lastMessage`), `unanswered.listByWorkspace` + category arg, `notifications.markAllRead`, `bots.generateLogoUploadUrl`.

@@ -58,3 +58,11 @@ One or two lines per non-trivial choice: decision, then reason.
 - **Box shadows removed** from app UI by setting `--sh-1`, `--sh-2`, `--sh-btn`, `--sh-ink`, `--sh-inset`, `--sh-header` to `none` in `src/styles/tokens.css` (both themes). Focus ring (`--sh-focus`) retained.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
+
+## 2026-12-19, Phase 5
+- **WhatsApp signature verification and payload parsing live in `convex/lib/whatsapp.ts`** as pure helpers (Web Crypto HMAC-SHA256). `convex-test` does not exercise http routes, so the handler calls `internal.channels.whatsappInternal.ingestMessage`; tests cover the helpers and ingest mutation directly, and the live webhook still needs a Meta app (B5).
+- **The WhatsApp webhook ignores messages for an unknown or disconnected `phone_number_id`** and writes a `systemEvents` warn with no customer text. The handler returns 503 "WhatsApp is not configured." when `META_APP_SECRET` / `META_VERIFY_TOKEN` are missing, and 401 when the signature does not match.
+- **Non-text WhatsApp messages are stored as plain notes** (for example "[Customer sent an image]") until media handling arrives in Phase 7.
+- **Inbound WhatsApp messages in `owner` or `handoff` conversations** are stored and increment `unreadForOwner` without scheduling `answer.respond`; the owner reply flow comes with sending in T5.2.
+- **Scheduling `answer.respond` from the WhatsApp ingest mutation is skipped under Vitest** (`process.env.VITEST === "true"`), same convention as source ingestion, so scheduled work does not outlive a test.
+- **Phase 4 code (`insights`, `digest`, `activity` rollback, `assistant`, palette search and their screens) was already in the repo and covered by `tests/phase4.test.ts`.** TASKS.md was not updated for it; Phase 4 is left noted as implemented but not gated, and work continues at Phase 5 per the build plan.
