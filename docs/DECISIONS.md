@@ -123,3 +123,9 @@ One or two lines per non-trivial choice: decision, then reason.
 - **An invite only accepts the invited email address.** `acceptInvite` refuses a signed-in user whose email differs from the invite email, and refuses expired or already-accepted invites. Existing members accepting an invite are marked accepted without a duplicate membership.
 - **One owner per workspace** in v1: owner role cannot be invited, changed or removed. Admins can invite editors/viewers, change them and remove them, but cannot invite/make/change/remove admins. Nobody can change their own role or remove themselves.
 - **`/invite/:token` is a standalone route outside AppShell** with a sign-in prompt when signed out.
+
+## 2026-12-20, Phase 6 agency
+- **Client health is derived only from real data**: no live bot -> "Needs setup"; a live bot plus open unanswered questions -> "Needs attention"; otherwise -> "Healthy". No fake scores.
+- **`agency.createClient` runs only in an agency workspace** (`kind: "agency"`) for owners/admins. The caller gets a direct `owner` membership in the new client workspace, which also puts the client in `workspaces.listMine` for them. Client workspaces start on Free with a fresh subscription and usage row, plus an optional first draft bot.
+- **Business workspaces can create an agency workspace from `/app/clients`.** It is named `<workspace> Agency` and becomes the default workspace. This makes agency mode reachable from the UI without a separate settings screen.
+- **Workspace switching uses the existing `workspaces.setDefault` + `workspaces.current` path.** The switcher lists all memberships and client workspaces, and its footer item opens `/app/clients`.

@@ -24,6 +24,7 @@ import {
   BookOpen,
   Microphone,
   Flask,
+  Folder,
   SealCheck,
   Smiley,
   ListChecks,
@@ -60,6 +61,7 @@ const PRIMARY_NAV: NavItem[] = [
   { label: "Leads", icon: Users, to: "/app/leads", ready: true },
   { label: "Billing", icon: Wallet, to: "/app/billing", ready: true },
   { label: "Team", icon: Users, to: "/app/team", ready: true },
+  { label: "Clients", icon: Folder, to: "/app/clients", ready: true },
 ];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -193,6 +195,7 @@ export function AppShell() {
     if (path.startsWith("/app/payments")) return "Payments";
     if (path.startsWith("/app/billing")) return "Billing";
     if (path.startsWith("/app/team")) return "Team";
+    if (path.startsWith("/app/clients")) return "Clients";
     if (path.startsWith("/app/leads")) return "Leads";
     if (path.startsWith("/app/inbox")) return "Inbox";
     if (path.startsWith("/app/unanswered")) return "Unanswered";
@@ -307,11 +310,13 @@ export function AppShell() {
                 <button
                   type="button"
                   role="menuitem"
-                  disabled
-                  title="New workspace arrives with agency mode"
-                  className="mt-1 w-full cursor-not-allowed rounded-[var(--r-xs)] border-0 bg-transparent px-2 py-2 text-left text-[13px] text-[var(--text-3)]"
+                  onClick={() => {
+                    navigate("/app/clients");
+                    setSwitcherOpen(false);
+                  }}
+                  className="mt-1 w-full cursor-pointer rounded-[var(--r-xs)] border-0 bg-transparent px-2 py-2 text-left text-[13px] text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]"
                 >
-                  New workspace
+                  {current?.workspace.kind === "agency" ? "Manage clients" : "Create an agency workspace"}
                 </button>
               </div>
             )}
@@ -678,6 +683,7 @@ export function AppShell() {
                   { label: "Leads", to: "/app/leads" },
                   { label: "Billing", to: "/app/billing" },
                   { label: "Team", to: "/app/team" },
+                  { label: "Clients", to: "/app/clients" },
                   { label: "Bots", to: "/app/bots" },
                   { label: "Add fact in Ask Parley", to: "/app/ask" },
                 ].filter((screen) => !q || screen.label.toLowerCase().includes(q));
@@ -794,6 +800,7 @@ export function AppShell() {
                 { label: "Bots", to: "/app/bots" },
                 { label: "Billing", to: "/app/billing" },
                 { label: "Team", to: "/app/team" },
+                { label: "Clients", to: "/app/clients" },
               ].map((item) => (
                 <button
                   key={item.to}

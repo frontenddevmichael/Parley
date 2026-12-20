@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
-- Last completed task: T6.4 Team and invites.
-- Working on: T6.5 Agency clients and workspace switcher.
+- Last completed task: T6.5 Agency clients and workspace switcher.
+- Working on: T6.6 White-label branding and share links.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -18,6 +18,13 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - `src/features/team/Team.tsx` + route `/app/team`: invite form (email + role), member rows with role select and Remove (locked for owner/self/non-admin), pending invites with Expires/Expired chip and Revoke, seat counter; after invite shows sent message or the copyable link when email is not configured; viewer/editor see a read-only note. `src/features/team/AcceptInvite.tsx` + route `/invite/:token`: signed-out prompt, invite details, email mismatch/expired/accepted states, Join button.
 - Sidebar (Analyze group), breadcrumb, command palette and mobile More sheet include Team.
 - Verify: `npx convex dev --once` ready; `npm run check` → 13 files, 149 tests passed, 0 errors; `npm run build` passed; `node qa/team-shots.mjs` saved and viewed `docs/qa/T6.4/team-light-desktop.png`, `team-dark-desktop.png`, `team-dark-mobile.png` (invite card, member row with Owner chip, pending invites empty state, active sidebar entry). New tests (7) in `tests/team.test.ts`: members/authz, invite rules + pending reuse + invite member limit, pending-invite seat counting and expiry, accept flow + expiry + cap + existing member, setRole/removeMember boundaries, revoke + default workspace cleanup, invite email fetch mock + escaping + Not configured + provider failure. Not done: live invite email (B2 Resend keys).
+
+### T6.5 Agency clients and workspace switcher (2026-12-20)
+- `convex/agencyInternal.ts`: `summarizeClient` real-data helper (bots, live bots, conversations this month from the `usage` row, open unanswered count) and health rule: no live bot → Needs setup; live bot plus open unanswered → Needs attention; otherwise Healthy.
+- `convex/agency.ts`: `clients` query (viewer read; returns `isAgency: false` for business workspaces; agency grid rows sorted by name) and `createClient` mutation (agency workspace only, admin/owner; creates client workspace with `agencyId`, owner membership for caller, free subscription, usage row, optional first draft bot with a generated public key, activity rows in both workspaces).
+- `src/features/clients/Clients.tsx` + route `/app/clients`: business workspaces see an agency explainer and can create an agency workspace (then it becomes the default workspace); agencies see client cards (name, plan, health chip, bots, conversations this month, open unanswered, Open) with an inline add-client form and an empty state. `Open` sets the default workspace and navigates to `/app`.
+- `src/app/AppShell.tsx`: Clients in the Analyze sidebar group, breadcrumb, command palette and mobile More sheet; the workspace switcher footer item now goes to `/app/clients` ("Manage clients" for agencies, "Create an agency workspace" for businesses). `workspaces.listMine` already returned client workspaces for agency owners/admins.
+- Verify: `npx convex dev --once` ready; `npm run check` → 14 files, 152 tests passed, 0 errors; `npm run build` passed; `node qa/clients-shots.mjs` saved and viewed `docs/qa/T6.5/clients-light-desktop.png`, `clients-dark-desktop.png`, `clients-dark-mobile.png` (agency workspace, client card with Needs setup chip and real counts, Open button, active sidebar entry). New tests (3) in `tests/agency.test.ts`: createClient authz + workspace/membership/subscription/bot fields, grid data and health chips + non-agency state + outsider denial, and agency access/listMine/switch context. QA also exercised creating the agency workspace and creating a client through the UI; the script switches the default workspace back to Maison Ola afterwards.
 
 ## Needs human
 - [~] Google SSO deferred by the user (B1). Not needed for Phase 1.
