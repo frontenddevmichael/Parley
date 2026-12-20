@@ -115,3 +115,11 @@ One or two lines per non-trivial choice: decision, then reason.
 - **Inbound WhatsApp messages in `owner` or `handoff` conversations** are stored and increment `unreadForOwner` without scheduling `answer.respond`; the owner reply flow comes with sending in T5.2.
 - **Scheduling `answer.respond` from the WhatsApp ingest mutation is skipped under Vitest** (`process.env.VITEST === "true"`), same convention as source ingestion, so scheduled work does not outlive a test.
 - **Phase 4 code (`insights`, `digest`, `activity` rollback, `assistant`, palette search and their screens) was already in the repo and covered by `tests/phase4.test.ts`.** TASKS.md was not updated for it; Phase 4 is left noted as implemented but not gated, and work continues at Phase 5 per the build plan.
+
+## 2026-12-20, Phase 6 team
+- **Team logic lives in `convex/team.ts`** (the schema doc lists invite functions under `workspaces`, but TASKS.md names `convex/team.ts`; kept the task file path and left the old `workspaces` functions untouched).
+- **Invites expire after 7 days.** Re-inviting a pending address reuses the same invite row with a new token and role, so it does not use a second seat. Pending (unexpired) invites count toward the plan member limit, and accepting an invite re-checks the limit.
+- **Invite email is sent by `internal.handoffEmail.sendInviteEmail`** scheduled from `team.invite`, following the handoff email pattern. When `RESEND_API_KEY` or `SITE_URL` is missing, no email is scheduled; the response has `emailConfigured: false` and the screen shows a copyable `/invite/:token` link instead.
+- **An invite only accepts the invited email address.** `acceptInvite` refuses a signed-in user whose email differs from the invite email, and refuses expired or already-accepted invites. Existing members accepting an invite are marked accepted without a duplicate membership.
+- **One owner per workspace** in v1: owner role cannot be invited, changed or removed. Admins can invite editors/viewers, change them and remove them, but cannot invite/make/change/remove admins. Nobody can change their own role or remove themselves.
+- **`/invite/:token` is a standalone route outside AppShell** with a sign-in prompt when signed out.

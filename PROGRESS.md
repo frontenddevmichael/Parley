@@ -4,13 +4,20 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
-- Last completed task: T6.3 Billing screen.
-- Working on: T6.4 Team and invites.
+- Last completed task: T6.4 Team and invites.
+- Working on: T6.5 Agency clients and workspace switcher.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
 - Google SSO is deferred by the user; email-code auth waits on Resend keys
 - Known issues: AI keys (B3) are missing on dev, so widget answers escalate plainly instead of answering from facts; extraction, embeddings, and interview extraction are also off. Resend keys (B2) are missing, so handoff email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Two QA bots share the name Maison Ola in dev. WhatsApp connection/sending and Paystack keys (B5/B6) are missing, so Phase 5 live checks are pending.
+
+### T6.4 Team and invites (2026-12-20)
+- `convex/team.ts`: `members` query (members, pending invites with expiry flag, seats used/limit/pending; viewer read, outsider denied), `invite` mutation (owner/admin only; admin cannot invite admins; no owner invites; email validation; duplicate member check; re-invite reuses the pending row with a fresh 64-char token; counts pending invites toward the `members` limit; logs activity; schedules `handoffEmail.sendInviteEmail` when Resend keys exist, returns `emailConfigured`), `revokeInvite`, `setRole` (owner protected; admin can only change editors/viewers and cannot promote to admin; activity log), `removeMember` (owner protected, self-removal refused, admin cannot remove admin; clears the removed user's default workspace; activity log), `inviteByToken` (signed-in preview with expiry/accepted/email-match flags), `acceptInvite` (token, expiry, email match, member cap, idempotent for existing members, sets profile default workspace, activity log).
+- `convex/handoffEmail.ts`: internal action `sendInviteEmail` (Resend, invite link `${SITE_URL}/invite/:token`, HTML escaping, `Email is not configured.` fallback) + `handoffEmailInternal.inviteDetails`.
+- `src/features/team/Team.tsx` + route `/app/team`: invite form (email + role), member rows with role select and Remove (locked for owner/self/non-admin), pending invites with Expires/Expired chip and Revoke, seat counter; after invite shows sent message or the copyable link when email is not configured; viewer/editor see a read-only note. `src/features/team/AcceptInvite.tsx` + route `/invite/:token`: signed-out prompt, invite details, email mismatch/expired/accepted states, Join button.
+- Sidebar (Analyze group), breadcrumb, command palette and mobile More sheet include Team.
+- Verify: `npx convex dev --once` ready; `npm run check` → 13 files, 149 tests passed, 0 errors; `npm run build` passed; `node qa/team-shots.mjs` saved and viewed `docs/qa/T6.4/team-light-desktop.png`, `team-dark-desktop.png`, `team-dark-mobile.png` (invite card, member row with Owner chip, pending invites empty state, active sidebar entry). New tests (7) in `tests/team.test.ts`: members/authz, invite rules + pending reuse + invite member limit, pending-invite seat counting and expiry, accept flow + expiry + cap + existing member, setRole/removeMember boundaries, revoke + default workspace cleanup, invite email fetch mock + escaping + Not configured + provider failure. Not done: live invite email (B2 Resend keys).
 
 ## Needs human
 - [~] Google SSO deferred by the user (B1). Not needed for Phase 1.

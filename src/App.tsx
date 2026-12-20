@@ -15,6 +15,8 @@ import { Rules } from "./features/settings/Rules";
 import { Catalog } from "./features/settings/Catalog";
 import { Payments } from "./features/payments/Payments";
 import { Billing } from "./features/billing/Billing";
+import { Team } from "./features/team/Team";
+import { AcceptInvite } from "./features/team/AcceptInvite";
 import { Leads } from "./features/leads/Leads";
 import { Inbox } from "./features/inbox/Inbox";
 import { Unanswered } from "./features/unanswered/Unanswered";
@@ -86,11 +88,13 @@ export default function App() {
           <Route path="insights" element={<Insights />} />
           <Route path="payments" element={<Payments />} />
           <Route path="billing" element={<Billing />} />
+          <Route path="team" element={<Team />} />
           <Route path="leads" element={<Leads />} />
           <Route path="ask" element={<Ask />} />
           <Route path="activity" element={<Ledger />} />
         </Route>
         <Route path="/app/bots/:botId/review" element={<ReviewDeck />} />
+        <Route path="/invite/:token" element={<AcceptInvite />} />
         <Route path="/dev/kit" element={import.meta.env.DEV ? <DevKit /> : <NotFound />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

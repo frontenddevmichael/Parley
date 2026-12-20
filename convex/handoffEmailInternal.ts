@@ -1,6 +1,25 @@
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
 
+export const inviteDetails = internalQuery({
+  args: { inviteId: v.id("invites") },
+  handler: async (ctx, args) => {
+    const invite = await ctx.db.get(args.inviteId);
+    if (!invite) return null;
+    const workspace = await ctx.db.get(invite.workspaceId);
+    if (!workspace) return null;
+    const inviter = await ctx.db.get(invite.invitedBy);
+    return {
+      email: invite.email,
+      role: invite.role,
+      token: invite.token,
+      workspaceName: workspace.name,
+      inviterName: inviter?.name ?? null,
+      expiresAt: invite.expiresAt,
+    };
+  },
+});
+
 export const ownerRecipients = internalQuery({
   args: { workspaceId: v.id("workspaces") },
   handler: async (ctx, args) => {

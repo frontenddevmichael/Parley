@@ -59,6 +59,7 @@ const PRIMARY_NAV: NavItem[] = [
   { label: "Payments", icon: CurrencyNgn, to: "/app/payments", ready: true },
   { label: "Leads", icon: Users, to: "/app/leads", ready: true },
   { label: "Billing", icon: Wallet, to: "/app/billing", ready: true },
+  { label: "Team", icon: Users, to: "/app/team", ready: true },
 ];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -191,6 +192,7 @@ export function AppShell() {
     if (path.startsWith("/app/activity")) return "Ledger";
     if (path.startsWith("/app/payments")) return "Payments";
     if (path.startsWith("/app/billing")) return "Billing";
+    if (path.startsWith("/app/team")) return "Team";
     if (path.startsWith("/app/leads")) return "Leads";
     if (path.startsWith("/app/inbox")) return "Inbox";
     if (path.startsWith("/app/unanswered")) return "Unanswered";
@@ -675,6 +677,7 @@ export function AppShell() {
                   { label: "Payments", to: "/app/payments" },
                   { label: "Leads", to: "/app/leads" },
                   { label: "Billing", to: "/app/billing" },
+                  { label: "Team", to: "/app/team" },
                   { label: "Bots", to: "/app/bots" },
                   { label: "Add fact in Ask Parley", to: "/app/ask" },
                 ].filter((screen) => !q || screen.label.toLowerCase().includes(q));
@@ -790,6 +793,7 @@ export function AppShell() {
                 { label: "Ledger", to: "/app/activity" },
                 { label: "Bots", to: "/app/bots" },
                 { label: "Billing", to: "/app/billing" },
+                { label: "Team", to: "/app/team" },
               ].map((item) => (
                 <button
                   key={item.to}
