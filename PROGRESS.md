@@ -4,8 +4,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 5 (WhatsApp, payments, leads) — Phase 4 code exists and `tests/phase4.test.ts` passes; gates were not run.
-- Last completed task: T5.5 Paystack payment links.
-- Working on: T5.6 leads list, CSV export, Google Sheets sync.
+- Last completed task: T5.6 leads list, CSV export, Google Sheets sync.
+- Working on: T5.7 owner WhatsApp alerts.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -54,6 +54,14 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - UI: `/app/bots/:botId/sandbox` (chat bubbles, persona/language selectors, source chips, inspector, Wrong? flows, test cases), `/interview` (question, chips, coverage), `/personality` (tone, languages, greeting/sign-off, proactivity), `/rules` (avoid topics, escalate-on phrases, business hours, after-hours message). Sidebar links enabled.
 - QA: `qa/phase2-shots.mjs` saved 7 PNGs in `docs/qa/T2/`; viewed sandbox (plain AI-not-configured message), interview, personality, rules, dark mobile sandbox.
 - T2.3 (2026-12-19): added `convex/lib/promptWrap.ts`; `wrapCustomerMessage`, `wrapFacts`, `wrapSourceText`, and the interview answer wrap now strip nested open/close tags before fencing. `tests/phase2-injection.test.ts` covers fake closing tags, forced handoff on injected refund text, unseen-amount post-check on injected answer, answer-prompt rule order, and a fetch-mocked source extraction that keeps the injected page in one data block and saves only pending facts. Final check: 8 files, 71 tests pass; build passes; Convex deployed.
+
+### T5.6 Leads list, CSV export, Google Sheets sync (2026-12-20)
+- `convex/lib/csv.ts`: `buildLeadsCsv` with header row and CSV escaping (quotes, commas, newlines).
+- `convex/leadsInternal.ts`: shared `collectLeadRows` (lead + conversation + first customer message + bot name), `rowsForExport`, `prepareExport` (viewer), `prepareSaveSheet`/`prepareSync` (editor), `storeSheetSecret` (encrypted webhook URL in `channelSecrets` with ownerRef `sheets`, logs `leads.sheets_connected`), `markSynced` (sets `syncedToSheetAt` only for workspace leads).
+- `convex/leads.ts`: `list` query (search, bot filter, viewer authz), `settings` query, `saveSheetWebhook` action (validates `https://script.google.com/macros/s/.../exec`, encrypts), `exportCsv` action (filenames `parley-leads-YYYY-MM-DD.csv`), `syncToSheet` action (POST rows JSON to the webhook, readable failure errors, marks synced, logs `leads.synced_to_sheet`).
+- Leads screen `/app/leads`: borderless table with name, contact, bot, first message, date, status chip; mobile cards; row click opens the conversation; search and bot filter; Export CSV download; Sync to Google Sheets with inline connect form; empty state "Leads appear when a customer shares their contact." Sidebar, breadcrumb and palette entries enabled.
+- QA: `qa/leads-shots.mjs` saved `docs/qa/T5.6/leads-light-desktop.png`, `leads-connect-light-desktop.png`, `leads-dark-mobile.png`. Viewed all three with real dev leads: rows, contact details, status chips, connect form and dark mobile cards render correctly.
+- Verify: `npm run check` → 11 files, 128 tests passed, 0 errors; `npm run build` passed; `npx convex dev --once` earlier deployed leads modules (8.95s). New tests in `tests/phase5.test.ts` (4): list rows/search/authz, CSV escaping + export action, sheet webhook encryption + authz, sync success/failure/`syncedToSheetAt` updates. Not done: live Google Apps Script webhook call; CSV download click not exercised in the browser.
 
 ### T5.5 Paystack payment links (2026-12-20)
 - `convex/lib/paystack.ts`: HMAC-SHA512 webhook signature check, `verifyPaystackKey` (test call to `/balance`), `initializePaystackTransaction` with readable key/API errors.

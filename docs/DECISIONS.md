@@ -59,6 +59,11 @@ One or two lines per non-trivial choice: decision, then reason.
 
 - **Icon style changed to solid (filled)** (`@withicons/react/solid`). Owner wants filled icons instead of outlines/3D.
 
+## 2026-12-20, Phase 5 leads
+- **Google Sheets sync uses a Google Apps Script web app webhook** (`https://script.google.com/macros/s/<id>/exec`), stored encrypted in `channelSecrets` with `ownerRef: "sheets"`. This avoids a Google OAuth client and service account for v1; the UI explains how to deploy the web app. `syncToSheet` POSTs `{ source: "parley", syncedAt, rows }` and sets `syncedToSheetAt` only after the webhook returns 2xx.
+- **Lead rows include the conversation's first customer message, bot name, and conversation status**; the Leads table status column mirrors the inbox status chip (Needs you, You, Resolved, Open). `syncedToSheetAt` appears as a small "Synced" marker.
+- **Lead capture stays in the existing `conversations.updateContact` and `widget.captureContact` paths**; the doc inventory's `leads.upsertFromConversation` was not added as a separate unused internal mutation.
+
 ## 2026-12-20, Phase 5 payments
 - **Owner Paystack keys live in `channelSecrets` with `ownerRef: "paystack"`**, encrypted with `ENCRYPTION_KEY`. `payments.saveKey` is an action because it verifies the key with a real `GET /balance` call before storing it.
 - **Owner payment webhooks route by `metadata.botId`.** `POST /webhooks/paystack` loads that bot's workspace key, decrypts it, and checks the HMAC-SHA512 `x-paystack-signature`. Events without bot metadata use the platform `PAYSTACK_SECRET_KEY` (subscriptions arrive in Phase 6).

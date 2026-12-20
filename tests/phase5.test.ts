@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "../convex/_generated/api";
 import { decrypt, encrypt } from "../convex/lib/crypto";
 import { verifyPaystackSignature } from "../convex/lib/paystack";
+import { buildLeadsCsv } from "../convex/lib/csv";
 import {
   WHATSAPP_WINDOW_CLOSED_MESSAGE,
   WHATSAPP_WINDOW_MS,
@@ -1145,5 +1146,248 @@ describe("phase 5: Paystack payment links", () => {
     const paidLines = state.messages.filter((m) => m.role === "system" && m.content === "Payment received: ₦2,500.");
     expect(paidLines).toHaveLength(1);
     expect(state.activity.some((a) => a.action === "payment.paid")).toBe(true);
+  });
+});
+
+describe("phase 5: leads, CSV export, and Google Sheets sync", () => {
+  const SHEETS_URL = "https://script.google.com/macros/s/TEST_DEPLOYMENT/exec";
+
+  async function seedLead(
+    t: ReturnType<typeof setup>,
+    opts: { botId: string; workspaceId: string; name?: string; phone?: string; email?: string; message?: string },
+  ) {
+    return await t.run(async (ctx) => {
+      const conversationId = await ctx.db.insert("conversations", {
+        botId: opts.botId as never,
+        workspaceId: opts.workspaceId as never,
+        channel: "widget",
+        visitor: {
+          label: opts.name ?? "Customer",
+          ...(opts.name ? { name: opts.name } : {}),
+          ...(opts.phone ? { phone: opts.phone } : {}),
+          ...(opts.email ? { email: opts.email } : {}),
+        },
+        status: "handoff",
+        resolvedByBot: false,
+        lastMessageAt: Date.now(),
+        lastMessagePreview: opts.message ?? "Hello",
+        unreadForOwner: 1,
+      });
+      if (opts.message) {
+        await ctx.db.insert("messages", {
+          conversationId,
+          botId: opts.botId as never,
+          role: "customer",
+          content: opts.message,
+        });
+      }
+      const leadId = await ctx.db.insert("leads", {
+        botId: opts.botId as never,
+        workspaceId: opts.workspaceId as never,
+        conversationId,
+        ...(opts.name ? { name: opts.name } : {}),
+        ...(opts.phone ? { phone: opts.phone } : {}),
+        ...(opts.email ? { email: opts.email } : {}),
+      });
+      return { conversationId, leadId };
+    });
+  }
+
+  async function seedLeadBot(t: ReturnType<typeof setup>) {
+    const owner = await createUser(t, "amaka@example.com");
+    const workspaceId = await createWorkspaceFor(t, owner, "Maison Ola");
+    const botId = await asUser(t, owner).mutation(api.bots.create, {
+      workspaceId: workspaceId as never,
+      name: "Shop assistant",
+    });
+    return { owner, workspaceId, botId };
+  }
+
+  test("list returns lead rows with first message, bot name, status, and supports search and filters", async () => {
+    const t = setup();
+    const { owner, workspaceId, botId } = await seedLeadBot(t);
+    await seedLead(t, {
+      botId, workspaceId, name: "Ada Obi", phone: "2348012345678", message: "Do you deliver to Abuja?",
+    });
+    await seedLead(t, {
+      botId, workspaceId, name: "Tunde Bello", email: "tunde@example.com", message: "What sizes do you have?",
+    });
+
+    const all = await asUser(t, owner).query(api.leads.list, { workspaceId: workspaceId as never });
+    expect(all.role).toBe("owner");
+    expect(all.items).toHaveLength(2);
+    const ada = all.items.find((row) => row.name === "Ada Obi");
+    expect(ada).toMatchObject({
+      phone: "2348012345678",
+      botName: "Shop assistant",
+      firstMessage: "Do you deliver to Abuja?",
+      conversationStatus: "handoff",
+    });
+    expect(ada?.createdAt).toBeTypeOf("number");
+    expect(ada?.syncedToSheetAt).toBeUndefined();
+
+    const searched = await asUser(t, owner).query(api.leads.list, {
+      workspaceId: workspaceId as never,
+      search: "abuja",
+    });
+    expect(searched.items).toHaveLength(1);
+    expect(searched.items[0].name).toBe("Ada Obi");
+
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    const viewerRows = await asUser(t, viewer).query(api.leads.list, { workspaceId: workspaceId as never });
+    expect(viewerRows.role).toBe("viewer");
+    expect(viewerRows.items).toHaveLength(2);
+
+    const outsider = await createUser(t, "bob@example.com");
+    await expect(
+      asUser(t, outsider).query(api.leads.list, { workspaceId: workspaceId as never }),
+    ).rejects.toThrow(/access/);
+  });
+
+  test("CSV builder escapes special characters and exportCsv returns the filtered rows", async () => {
+    const csv = buildLeadsCsv([
+      {
+        name: 'Ada "The Boss" Obi',
+        phone: "2348012345678",
+        email: "ada@example.com",
+        note: "Line one\nline two, with comma",
+        botName: "Shop assistant",
+        firstMessage: "Do you deliver?",
+        createdAt: 1_700_000_000_000,
+      },
+    ]);
+    const lines = csv.split("\r\n");
+    expect(lines[0]).toBe("Name,Phone,Email,Note,Bot,First message,Created,Synced to Google Sheets");
+    expect(lines[1]).toContain('"Ada ""The Boss"" Obi"');
+    expect(lines[1]).toContain('"Line one\nline two, with comma"');
+    expect(lines[1]).toContain("2023-11-14T22:13:20.000Z");
+
+    const t = setup();
+    const { workspaceId, botId } = await seedLeadBot(t);
+    await seedLead(t, { botId, workspaceId, name: "Ada Obi", phone: "2348012345678", message: "Do you deliver?" });
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    const result = await asUser(t, viewer).action(api.leads.exportCsv, {
+      workspaceId: workspaceId as never,
+    });
+    expect(result.filename).toMatch(/^parley-leads-\d{4}-\d{2}-\d{2}\.csv$/);
+    expect(result.rowCount).toBe(1);
+    expect(result.csv).toContain("Ada Obi");
+    expect(result.csv).toContain("Do you deliver?");
+    expect(result.csv).toContain("Shop assistant");
+
+    const outsider = await createUser(t, "bob@example.com");
+    await expect(
+      asUser(t, outsider).action(api.leads.exportCsv, { workspaceId: workspaceId as never }),
+    ).rejects.toThrow(/access/);
+  });
+
+  test("saveSheetWebhook stores the encrypted URL and enforces editor access", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId } = await seedLeadBot(t);
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    const outsider = await createUser(t, "bob@example.com");
+
+    await expect(
+      asUser(t, owner).action(api.leads.saveSheetWebhook, { workspaceId: workspaceId as never, url: "https://example.com/hook" }),
+    ).rejects.toThrow(/Apps Script web app URL/);
+    await expect(
+      asUser(t, viewer).action(api.leads.saveSheetWebhook, { workspaceId: workspaceId as never, url: SHEETS_URL }),
+    ).rejects.toThrow(/permission/);
+    await expect(
+      asUser(t, outsider).action(api.leads.saveSheetWebhook, { workspaceId: workspaceId as never, url: SHEETS_URL }),
+    ).rejects.toThrow(/access/);
+
+    const saved = await asUser(t, owner).action(api.leads.saveSheetWebhook, {
+      workspaceId: workspaceId as never,
+      url: SHEETS_URL,
+    });
+    expect(saved.configured).toBe(true);
+    const state = await t.run(async (ctx) => ({
+      secrets: await ctx.db.query("channelSecrets").collect(),
+      activity: await ctx.db.query("activity").collect(),
+    }));
+    expect(state.secrets).toHaveLength(1);
+    expect(state.secrets[0]).toMatchObject({ workspaceId, ownerRef: "sheets" });
+    expect(state.secrets[0].ciphertext).not.toContain("script.google.com");
+    expect(await decrypt(state.secrets[0], TEST_ENCRYPTION_KEY)).toBe(SHEETS_URL);
+    expect(state.activity.some((a) => a.action === "leads.sheets_connected")).toBe(true);
+    const settings = await asUser(t, owner).query(api.leads.settings, { workspaceId: workspaceId as never });
+    expect(settings).toMatchObject({ configured: true, role: "owner" });
+  });
+
+  test("syncToSheet posts rows, sets syncedToSheetAt, and leaves leads untouched on failure", async () => {
+    const t = setup();
+    vi.stubEnv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY);
+    const { owner, workspaceId, botId } = await seedLeadBot(t);
+    const first = await seedLead(t, {
+      botId, workspaceId, name: "Ada Obi", phone: "2348012345678", message: "Do you deliver?",
+    });
+
+    await expect(
+      asUser(t, owner).action(api.leads.syncToSheet, { workspaceId: workspaceId as never }),
+    ).rejects.toThrow(/not connected/);
+
+    await asUser(t, owner).action(api.leads.saveSheetWebhook, {
+      workspaceId: workspaceId as never,
+      url: SHEETS_URL,
+    });
+    const viewer = await createUser(t, "viewer@example.com");
+    await addMember(t, workspaceId, viewer, "viewer");
+    await expect(
+      asUser(t, viewer).action(api.leads.syncToSheet, { workspaceId: workspaceId as never }),
+    ).rejects.toThrow(/permission/);
+
+    const fetchMock = mockMetaFetch({ ok: true });
+    const synced = await asUser(t, owner).action(api.leads.syncToSheet, {
+      workspaceId: workspaceId as never,
+    });
+    expect(synced.synced).toBe(1);
+    expect(synced.syncedAt).toBeTypeOf("number");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(SHEETS_URL);
+    expect(init.method).toBe("POST");
+    const body = JSON.parse(String(init.body)) as {
+      source: string;
+      rows: Array<{ name: string; phone: string; bot: string; firstMessage: string; conversationId: string }>;
+    };
+    expect(body.source).toBe("parley");
+    expect(body.rows).toHaveLength(1);
+    expect(body.rows[0]).toMatchObject({
+      name: "Ada Obi",
+      phone: "2348012345678",
+      bot: "Shop assistant",
+      firstMessage: "Do you deliver?",
+      conversationId: first.conversationId,
+    });
+    const afterFirst = await t.run(async (ctx) => ({
+      lead: await ctx.db.get(first.leadId),
+      activity: await ctx.db.query("activity").collect(),
+    }));
+    expect(afterFirst.lead).toMatchObject({ syncedToSheetAt: synced.syncedAt });
+    expect(afterFirst.activity.some((a) => a.action === "leads.synced_to_sheet")).toBe(true);
+
+    const second = await seedLead(t, {
+      botId, workspaceId, name: "Tunde Bello", email: "tunde@example.com", message: "What sizes?",
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("error", { status: 500 })));
+    await expect(
+      asUser(t, owner).action(api.leads.syncToSheet, { workspaceId: workspaceId as never }),
+    ).rejects.toThrow(/Google Sheets returned an error/);
+    const afterFailure = await t.run(async (ctx) => ctx.db.get(second.leadId));
+    expect(afterFailure?.syncedToSheetAt).toBeUndefined();
+
+    const secondFetch = mockMetaFetch({ ok: true });
+    const resynced = await asUser(t, owner).action(api.leads.syncToSheet, {
+      workspaceId: workspaceId as never,
+    });
+    expect(resynced.synced).toBe(2);
+    const [, secondInit] = secondFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect((JSON.parse(String(secondInit.body)) as { rows: unknown[] }).rows).toHaveLength(2);
+    const leads = await t.run(async (ctx) => ctx.db.query("leads").collect());
+    expect(leads.every((lead) => lead.syncedToSheetAt === resynced.syncedAt)).toBe(true);
   });
 });

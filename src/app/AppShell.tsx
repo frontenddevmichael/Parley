@@ -56,7 +56,7 @@ const PRIMARY_NAV: NavItem[] = [
   { label: "Insights", icon: TrendingUp, to: "/app/insights", ready: true },
   { label: "Ledger", icon: History, to: "/app/activity", ready: true },
   { label: "Payments", icon: CurrencyNgn, to: "/app/payments", ready: true },
-  { label: "Leads", icon: Users, ready: false },
+  { label: "Leads", icon: Users, to: "/app/leads", ready: true },
 ];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -188,6 +188,7 @@ export function AppShell() {
     if (path.startsWith("/app/insights")) return "Insights";
     if (path.startsWith("/app/activity")) return "Ledger";
     if (path.startsWith("/app/payments")) return "Payments";
+    if (path.startsWith("/app/leads")) return "Leads";
     if (path.startsWith("/app/inbox")) return "Inbox";
     if (path.startsWith("/app/unanswered")) return "Unanswered";
     if (path.endsWith("/sandbox")) return "Sandbox";
@@ -669,6 +670,7 @@ export function AppShell() {
                   { label: "Insights", to: "/app/insights" },
                   { label: "Ledger", to: "/app/activity" },
                   { label: "Payments", to: "/app/payments" },
+                  { label: "Leads", to: "/app/leads" },
                   { label: "Bots", to: "/app/bots" },
                   { label: "Add fact in Ask Parley", to: "/app/ask" },
                 ].filter((screen) => !q || screen.label.toLowerCase().includes(q));

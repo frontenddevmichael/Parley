@@ -77,7 +77,7 @@ T4.1 `insights.rollupDaily` + queries. T4.2 Overview screen. T4.3 Insights scree
 - [x] T5.3 WhatsApp embedded signup connect flow: store the access token encrypted in `channelSecrets`, channel status transitions with human-readable errors, Disconnect. Verify: tests for authz and not-configured state; Channels card states.
 - [x] T5.4 Catalog screen and product → fact mirroring (`products.list/upsert/remove`). Verify: upsert and remove update the mirrored confirmed fact; tests + qa shots.
 - [x] T5.5 Paystack payment links: encrypted owner key, `payments.createLink`, `POST /webhooks/paystack` signature check and paid update, Payments screen (Links, Settings), "Create payment link" in the inbox. Verify: HMAC webhook tests, mocked Paystack initialize, status flips to paid.
-- [ ] T5.6 Leads list, CSV export, Google Sheets sync. Verify: tests for rows and `syncedToSheetAt`; qa shots.
+- [x] T5.6 Leads list, CSV export, Google Sheets sync. Verify: tests for rows and `syncedToSheetAt`; qa shots.
 - [ ] T5.7 Owner WhatsApp alerts (approved template, email and in-app fallback). Verify: tests for template send, fallback when template or keys are missing.
 - [ ] G5 GATE 5: run `/gate`. Acceptance: doc 07 Phase 5. Live WhatsApp and Paystack checks wait on B5/B6 keys.
 
