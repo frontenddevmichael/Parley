@@ -11,7 +11,7 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
 - Google SSO is deferred by the user; email-code auth waits on Resend keys
-- `ENCRYPTION_KEY` is set on dev (generated 2026-12-21, value not recorded). OpenRouter chat works with `nvidia/nemotron-3.5-lightning:free`; embeddings still wait on credits or another key (free embed model is down)
+- `ENCRYPTION_KEY` is set on dev (generated 2026-12-21, value not recorded). Chat works on OpenRouter with `nvidia/nemotron-3.5-lightning:free`; embeddings work on Google Gemini free tier (`EMBEDDINGS_MODEL=gemini-embedding-2`, `EMBEDDINGS_API_URL=https://generativelanguage.googleapis.com/v1beta/openai/`). Live `embed()` test passed: 2 vectors, 1536 dims, similarity 0.7511
 - Known issues: AI keys (B3) are missing on dev, so widget answers escalate plainly instead of answering from facts; extraction, embeddings, and interview extraction are also off. Resend keys (B2) are missing, so handoff email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Two QA bots share the name Maison Ola in dev. WhatsApp connection/sending and Paystack keys (B5/B6) are missing, so Phase 5 live checks are pending.
 
 ### T7.1 Instagram DMs (2026-12-21)

@@ -8,7 +8,7 @@ Format:
 ## Expected from the start (agent: leave unchecked until the human confirms)
 - [ ] B1 Google OAuth client ID and secret (`AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`) in the Convex dev deployment. Needed for: T0.3. Human steps: create an OAuth client in Google Cloud Console, add the Convex site URL callback, set both variables with `npx convex env set`.
 - [ ] B2 Resend API key (`AUTH_RESEND_KEY`, `RESEND_API_KEY`) and a verified sending domain (`NOTIFY_FROM_EMAIL`, `SITE_URL`). Needed for: T0.3, T3.10 handoff email, T4.4 digest.
-- [ ] B3 AI keys. Needed for: T1.5 onward, live Phase 1/2 verification. Notes: OpenRouter key is set on dev (`OPENROUTER_API_KEY`); chat models work with `nvidia/nemotron-3.5-lightning:free`. The free embedding model is down at the provider, so live embeddings wait on OpenRouter credits or a separate embeddings key.
+- [ ] B3 AI keys. Needed for: T1.5 onward, live Phase 1/2 verification. Notes: chat works on OpenRouter (`nvidia/nemotron-3.5-lightning:free`); embeddings work on Google Gemini free tier (`gemini-embedding-2`, 1536 dims, live test passed 2026-12-21). Human can confirm and mark `[x]`.
 - [ ] B4 `ENCRYPTION_KEY` (32 random bytes, base64). Needed for: T0.5. Notes: set on the dev deployment on 2026-12-21 by the agent at the user's request (value not shown). Human can confirm and mark `[x]`.
 - [ ] B5 Meta developer app, WhatsApp Business account, app review. Needed for: T5.1 to T5.3, T7.1. Start early; approval takes weeks.
 - [ ] B6 Paystack test keys (and live keys later) and plan codes. Needed for: T5.5, T6.1.
