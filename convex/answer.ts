@@ -82,6 +82,10 @@ export const respond = internalAction({
             conversationId: args.conversationId,
             messageId: messageId as never,
           });
+          await ctx.runMutation(internal.channels.instagramInternal.queueReply, {
+            conversationId: args.conversationId,
+            messageId: messageId as never,
+          });
         }
         await ctx.runMutation(internal.answerInternal.updateConversation, {
           conversationId: args.conversationId,

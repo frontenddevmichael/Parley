@@ -11,6 +11,7 @@ import { BlurFade } from "@/components/motion/Reveal";
 import { formatNaira, formatRelative } from "@/lib/format";
 import { ArrowLeft, Globe, MessageSquare, Send, X } from "@/components/icons";
 import { WHATSAPP_WINDOW_CLOSED_MESSAGE } from "../../../convex/lib/whatsapp";
+import { INSTAGRAM_WINDOW_CLOSED_MESSAGE } from "../../../convex/lib/instagram";
 
 type Filter = "all" | "needs" | "open" | "resolved";
 
@@ -225,6 +226,7 @@ export function Inbox() {
               resolvedByBot={selected.conversation.resolvedByBot}
               role={selected.role}
               whatsapp={selected.whatsapp}
+              instagram={selected.instagram}
               messages={messages ?? []}
               onBack={() => navigate("/app/inbox")}
               onDetails={() => setDetailsOpen(true)}
@@ -317,6 +319,7 @@ function Transcript({
   resolvedByBot,
   role,
   whatsapp,
+  instagram,
   messages,
   onBack,
   onDetails,
@@ -329,6 +332,7 @@ function Transcript({
   resolvedByBot: boolean;
   role: string;
   whatsapp: { connected: boolean; windowClosesAt: number | null } | null;
+  instagram: { connected: boolean; windowClosesAt: number | null } | null;
   messages: MessageRow[];
   onBack: () => void;
   onDetails: () => void;
@@ -348,9 +352,16 @@ function Transcript({
 
   const canEdit = role !== "viewer";
   const isEscalated = messages.some((m) => m.role === "bot" && m.meta?.decision === "escalated");
-  const whatsappConnected = channel !== "whatsapp" || Boolean(whatsapp?.connected);
+  const channelConnected =
+    channel === "whatsapp"
+      ? Boolean(whatsapp?.connected)
+      : channel === "instagram"
+        ? Boolean(instagram?.connected)
+        : true;
+  const windowState = channel === "whatsapp" ? whatsapp : channel === "instagram" ? instagram : null;
   const windowClosed =
-    channel === "whatsapp" && (!whatsapp?.windowClosesAt || Date.now() > whatsapp.windowClosesAt);
+    (channel === "whatsapp" || channel === "instagram") &&
+    (!windowState?.windowClosesAt || Date.now() > windowState.windowClosesAt);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "end" });
@@ -478,13 +489,17 @@ function Transcript({
           <p className="text-[13px] text-[var(--text-3)]">This conversation is resolved. New customer messages reopen it.</p>
         ) : !canEdit ? (
           <p className="text-[13px] text-[var(--text-3)]">Viewers can read only.</p>
-        ) : status === "owner" && !whatsappConnected ? (
+        ) : status === "owner" && !channelConnected ? (
           <p className="text-[13px] text-[var(--text-3)]">
-            WhatsApp is not connected.{" "}
+            {channel === "instagram" ? "Instagram" : "WhatsApp"} is not connected.{" "}
             <Link to={`/app/bots/${botId}/channels`} className="text-[var(--accent)] underline underline-offset-2">
               Open Channels
             </Link>{" "}
             to reconnect it before replying.
+          </p>
+        ) : status === "owner" && windowClosed && channel === "instagram" ? (
+          <p role="status" className="text-[13px] leading-5 text-[var(--text-2)]">
+            {INSTAGRAM_WINDOW_CLOSED_MESSAGE}
           </p>
         ) : status === "owner" && windowClosed ? (
           <div className="flex flex-col gap-2.5">

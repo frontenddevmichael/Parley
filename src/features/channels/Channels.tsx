@@ -56,6 +56,35 @@ async function loadFacebookSdk(appId: string): Promise<void> {
   sdkAppId = appId;
 }
 
+function requestFacebookCode(configId: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const fb = window.FB;
+    if (!fb) {
+      reject(new Error("The Instagram login did not load. Check your connection and try again."));
+      return;
+    }
+    fb.login(
+      (response) => {
+        const code = response?.authResponse?.code ?? "";
+        if (!code) {
+          reject(
+            new Error("Instagram login was cancelled or blocked. Allow pop-ups for this site and try again."),
+          );
+          return;
+        }
+        resolve(code);
+      },
+      {
+        config_id: configId,
+        response_type: "code",
+        override_default_response_type: true,
+        scope: "instagram_basic,instagram_manage_messages,pages_show_list,pages_manage_metadata",
+        extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+      },
+    );
+  });
+}
+
 function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneNumberId: string }> {
   return new Promise((resolve, reject) => {
     const fb = window.FB;
@@ -127,8 +156,13 @@ export function Channels() {
   const whatsapp = useQuery(api.channels.whatsapp.overview, { botId: botId as never });
   const connectWhatsApp = useAction(api.channels.whatsapp.connect);
   const disconnectWhatsApp = useMutation(api.channels.whatsapp.disconnect);
+  const instagram = useQuery(api.channels.instagram.overview, { botId: botId as never });
+  const connectInstagram = useAction(api.channels.instagram.connect);
+  const disconnectInstagram = useMutation(api.channels.instagram.disconnect);
   const [busy, setBusy] = useState(false);
   const [waError, setWaError] = useState<string | null>(null);
+  const [igBusy, setIgBusy] = useState(false);
+  const [igError, setIgError] = useState<string | null>(null);
   const me = useQuery(api.users.me);
   const updateNotify = useMutation(api.users.updateNotify);
   const [alertPhone, setAlertPhone] = useState<string | null>(null);
@@ -144,6 +178,8 @@ export function Channels() {
 
   const appId = whatsapp?.appId ?? null;
   const configured = whatsapp?.configured ?? false;
+  const igAppId = instagram?.appId ?? null;
+  const igConfigured = instagram?.configured ?? false;
   useEffect(() => {
     if (configured && appId) {
       void loadFacebookSdk(appId).catch(() => {
@@ -151,6 +187,13 @@ export function Channels() {
       });
     }
   }, [configured, appId]);
+  useEffect(() => {
+    if (igConfigured && igAppId) {
+      void loadFacebookSdk(igAppId).catch(() => {
+        // The Connect click retries and shows the error.
+      });
+    }
+  }, [igConfigured, igAppId]);
 
   if (data === undefined) return <Skeleton className="h-[420px] w-full" />;
   const widgetLive = data.bot.status === "live";
@@ -161,6 +204,12 @@ export function Channels() {
   const canEdit = whatsapp ? whatsapp.role !== "viewer" : false;
   const lastActivity = whatsapp?.lastActivityAt
     ? `Last activity ${formatRelative(whatsapp.lastActivityAt)}`
+    : "No activity yet.";
+  const igChannel = instagram?.channel ?? null;
+  const igStatus = igChannel?.status ?? null;
+  const canEditIg = instagram ? instagram.role !== "viewer" : false;
+  const igLastActivity = instagram?.lastActivityAt
+    ? `Last activity ${formatRelative(instagram.lastActivityAt)}`
     : "No activity yet.";
 
   const startConnect = async () => {
@@ -187,6 +236,33 @@ export function Channels() {
       setWaError(err instanceof Error ? err.message : "WhatsApp could not disconnect. Try again.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const startInstagram = async () => {
+    if (!instagram?.appId || !instagram.configId) return;
+    setIgError(null);
+    setIgBusy(true);
+    try {
+      await loadFacebookSdk(instagram.appId);
+      const code = await requestFacebookCode(instagram.configId);
+      await connectInstagram({ botId: botId as never, code });
+    } catch (err) {
+      setIgError(err instanceof Error ? err.message : "Instagram could not connect. Try again.");
+    } finally {
+      setIgBusy(false);
+    }
+  };
+
+  const disconnectIg = async () => {
+    setIgError(null);
+    setIgBusy(true);
+    try {
+      await disconnectInstagram({ botId: botId as never });
+    } catch (err) {
+      setIgError(err instanceof Error ? err.message : "Instagram could not disconnect. Try again.");
+    } finally {
+      setIgBusy(false);
     }
   };
 
@@ -354,15 +430,84 @@ export function Channels() {
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-[16px] font-semibold">Instagram</h2>
-              <Chip>Not connected</Chip>
+              {instagram === undefined ? (
+                <Skeleton className="h-5 w-24" />
+              ) : igStatus === "connected" ? (
+                <Chip tone="success">Connected</Chip>
+              ) : igStatus === "pending" ? (
+                <Chip tone="warn">Pending approval</Chip>
+              ) : igStatus === "error" ? (
+                <Chip tone="danger">Error</Chip>
+              ) : instagram.configured ? (
+                <Chip>Not connected</Chip>
+              ) : (
+                <Chip>Not configured</Chip>
+              )}
             </div>
-            <p className="mt-1 text-[13px] text-[var(--text-2)]">
-              Answer Instagram DMs with Parley. No activity yet.
-            </p>
+            {instagram === undefined ? (
+              <Skeleton className="mt-2 h-4 w-64" />
+            ) : (
+              <>
+                {igStatus === "connected" && (
+                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                    {igChannel?.displayName ?? igChannel?.accountId ?? "Instagram account"}
+                  </p>
+                )}
+                {igStatus === "pending" && (
+                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                    Finish the login steps in Meta Business Suite. Meta approval can take a few minutes.
+                  </p>
+                )}
+                {igStatus === "error" && (
+                  <p className="mt-1 text-[13px] text-[var(--danger)]">
+                    {igChannel?.error ?? "Connection failed. Try again."}
+                  </p>
+                )}
+                {(igStatus === null || igStatus === "disconnected") && (
+                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                    Answer Instagram DMs with Parley.
+                  </p>
+                )}
+                <p className="mt-1 text-[12px] text-[var(--text-3)]">{igLastActivity}</p>
+                {!instagram.configured && igStatus !== "connected" && (
+                  <p className="mt-1 text-[13px] text-[var(--warn)]">
+                    Not configured. Ask an admin to set {instagram.missing.join(", ")} in the Convex environment.
+                  </p>
+                )}
+                {igError && (
+                  <p role="alert" className="mt-1 text-[13px] font-medium text-[var(--danger)]">
+                    {igError}
+                  </p>
+                )}
+              </>
+            )}
           </div>
-          <Button size="sm" variant="secondary" disabled title="Instagram arrives in Phase 7">
-            Connect
-          </Button>
+          {instagram !== undefined && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canEditIg ? (
+                <>
+                  {(igStatus === "connected" || igStatus === "pending" || igStatus === "error") && (
+                    <Button size="sm" variant="ghost" disabled={igBusy} onClick={() => void disconnectIg()}>
+                      Disconnect
+                    </Button>
+                  )}
+                  {igStatus !== "connected" && igStatus !== "pending" && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={igBusy || !instagram.configured}
+                      title={!instagram.configured ? "Instagram is not configured" : undefined}
+                      onClick={() => void startInstagram()}
+                    >
+                      {igBusy ? "Connecting…" : igStatus === "error" ? "Reconnect" : "Connect"}
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <span className="text-[12px] text-[var(--text-3)]">Ask an admin to connect Instagram.</span>
+              )}
+            </div>
+          )}
         </section>
       </div>
 
