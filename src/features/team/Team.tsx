@@ -151,8 +151,9 @@ export function Team() {
             Who can work on this workspace, and what each person can change.
           </p>
         </div>
-        <p className="tabular text-[13px] text-[var(--text-2)]">
-          {team.seats.used} of {team.seats.limit} seats used
+        <p className="tabular flex items-center gap-1.5 rounded-full bg-[var(--bg-surface-2)] px-2.5 py-1 text-[12px] text-[var(--text-2)]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+          {team.seats.used} of {team.seats.limit} seats
           {team.seats.pending > 0 && ` · ${team.seats.pending} pending`}
         </p>
       </div>

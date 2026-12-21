@@ -5,7 +5,7 @@ import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
-import { ArrowLeft, Check, Send } from "@/components/icons";
+import { ArrowLeft, Check, Microphone, Send, X } from "@/components/icons";
 
 const CATEGORY_LABELS: Record<string, string> = {
   pricing: "Pricing",
@@ -106,6 +106,8 @@ export function Interview() {
   const visible = thread ? [...thread.messages] : [];
   const first = thread?.firstQuestion ?? null;
   const lastParley = [...visible].reverse().find((m) => m.role === "parley");
+  const coverageEntries = Object.entries(thread?.coverage ?? {});
+  const coveredCount = coverageEntries.filter(([, covered]) => covered).length;
 
   const send = async (value?: string) => {
     const content = (value ?? text).trim();
@@ -205,17 +207,36 @@ export function Interview() {
                   className="min-h-[44px] flex-1 resize-none rounded-[var(--r-md)] border-0 bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[14px] text-[var(--text-1)] placeholder:text-[var(--text-3)] focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
                 />
                 {canRecord && (
-                  <Button
+                  <button
                     type="button"
-                    size="sm"
-                    variant="secondary"
                     aria-label={recording ? "Stop recording answer" : "Record answer"}
+                    title={recording ? "Stop recording" : "Voice answer"}
                     disabled={busy || voiceBusy}
                     onClick={() => void toggleRecording()}
+                    className={cn(
+                      "flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 disabled:opacity-50",
+                      recording
+                        ? "animate-pulse bg-[var(--danger)] text-[var(--bg-surface)]"
+                        : "bg-[var(--bg-surface-2)] text-[var(--text-2)] hover:text-[var(--text-1)]",
+                    )}
                   >
-                    {voiceBusy ? "Sending…" : recording ? "Stop" : "Record"}
-                  </Button>
+                    {voiceBusy ? <span className="text-[10px]">…</span> : recording ? <X size={15} aria-hidden="true" /> : <Microphone size={15} aria-hidden="true" />}
+                  </button>
                 )}
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={!canEdit || busy || !lastParley?.category}
+                  onClick={() =>
+                    void skipTopic({
+                      botId: botId as never,
+                      category: (lastParley?.category ?? "other") as string,
+                    })
+                  }
+                >
+                  Skip
+                </Button>
                 <Button type="submit" aria-label="Send answer" disabled={busy || voiceBusy || recording || !text.trim()}>
                   <Send size={16} aria-hidden="true" />
                 </Button>
@@ -227,27 +248,25 @@ export function Interview() {
               </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={!canEdit || busy || !lastParley?.category}
-              onClick={() =>
-                void skipTopic({
-                  botId: botId as never,
-                  category: (lastParley?.category ?? lastParley?.category ?? "other") as string,
-                })
-              }
-            >
-              Skip this topic
-            </Button>
-          </div>
         </div>
 
-        <aside className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
-          <h2 className="text-[15px] font-semibold">Coverage</h2>
-          <ul className="mt-3 flex flex-col gap-2">
-            {Object.entries(thread.coverage).map(([category, covered]) => (
+        <aside className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold">Coverage</h2>
+            <span className="tabular text-[12px] text-[var(--text-3)]">
+              {coveredCount} of {coverageEntries.length}
+            </span>
+          </div>
+          <div className="flex gap-1" aria-hidden="true">
+            {coverageEntries.map(([category, covered]) => (
+              <span
+                key={category}
+                className={cn("h-1.5 flex-1 rounded-full", covered ? "bg-[var(--ink)]" : "bg-[var(--bg-surface-2)]")}
+              />
+            ))}
+          </div>
+          <ul className="mt-1 flex flex-col gap-2">
+            {coverageEntries.map(([category, covered]) => (
               <li key={category} className="flex items-center justify-between text-[13px]">
                 <span className="flex items-center gap-2">
                   <span

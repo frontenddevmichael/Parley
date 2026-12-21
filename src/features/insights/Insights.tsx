@@ -166,42 +166,6 @@ export function Insights() {
         </Card>
       </Reveal>
 
-      {data.avgOrderValueKobo === null && (
-        <Reveal>
-          <Card className="p-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-xs)] bg-[var(--info-soft)] text-[var(--info)]" aria-hidden="true">
-                <CurrencyNgn size={17} weight="duotone" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-[15px] leading-6 font-medium">Set your average order value</h2>
-                <p className="mt-0.5 text-[13px] leading-5 text-[var(--text-2)]">
-                  Revenue cards show counts instead of money until you add an average order value. We use it to estimate recovered and missed revenue.
-                </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <label htmlFor="aov" className="sr-only">Average order value in Naira</label>
-                  <span className="text-[14px] text-[var(--text-2)]">₦</span>
-                  <Input
-                    id="aov"
-                    inputMode="decimal"
-                    value={aovInput}
-                    onChange={(event) => setAovInput(event.target.value)}
-                    placeholder="12,500"
-                    disabled={isViewer || saving}
-                    title={isViewer ? "Ask an admin" : undefined}
-                    className="w-40 disabled:opacity-50"
-                  />
-                  <Button size="sm" onClick={() => void saveAov()} disabled={isViewer || saving || !aovInput.trim()}>
-                    {saving ? "Saving…" : "Save"}
-                  </Button>
-                  {aovError && <span className="text-[12px] text-[var(--danger)]">{aovError}</span>}
-                </div>
-              </div>
-            </div>
-          </Card>
-        </Reveal>
-      )}
-
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Reveal>
           <KpiCard
@@ -385,6 +349,40 @@ export function Insights() {
           </Card>
         </Reveal>
       </div>
+
+      {data.avgOrderValueKobo === null && (
+        <Reveal>
+          <Card className="flex flex-wrap items-center gap-3 p-4">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-xs)] bg-[var(--info-soft)] text-[var(--info)]" aria-hidden="true">
+              <CurrencyNgn size={17} weight="duotone" />
+            </span>
+            <div className="min-w-0">
+              <h2 className="text-[14px] leading-6 font-medium">Set your average order value</h2>
+              <p className="text-[12px] leading-5 text-[var(--text-3)]">
+                Revenue cards show counts until you add one.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              <label htmlFor="aov" className="sr-only">Average order value in Naira</label>
+              <span className="text-[14px] text-[var(--text-2)]">₦</span>
+              <Input
+                id="aov"
+                inputMode="decimal"
+                value={aovInput}
+                onChange={(event) => setAovInput(event.target.value)}
+                placeholder="12,500"
+                disabled={isViewer || saving}
+                title={isViewer ? "Ask an admin" : undefined}
+                className="w-40 disabled:opacity-50"
+              />
+              <Button size="sm" onClick={() => void saveAov()} disabled={isViewer || saving || !aovInput.trim()}>
+                {saving ? "Saving…" : "Save"}
+              </Button>
+              {aovError && <span className="text-[12px] text-[var(--danger)]">{aovError}</span>}
+            </div>
+          </Card>
+        </Reveal>
+      )}
     </Stagger>
   );
 }

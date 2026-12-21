@@ -148,12 +148,24 @@ export function WidgetCustomizer() {
         </div>
       </div>
 
-      {missing.length > 0 && !isLive && (
-        <div className="flex flex-col gap-1 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3.5 text-[13px] text-[var(--text-2)]">
-          <p className="font-medium text-[var(--text-1)]">Before you go live:</p>
-          {missing.map((item) => (
-            <p key={item}>• {item}</p>
-          ))}
+      {!isLive && (
+        <div className="flex flex-col gap-2 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3.5 text-[13px] text-[var(--text-2)]">
+          <p className="font-medium text-[var(--text-1)]">Before you go live</p>
+          {missing.length === 0 ? (
+            <p className="flex items-center gap-2 text-[var(--text-2)]">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]" aria-hidden="true">
+                <Check size={12} strokeWidth={2.5} />
+              </span>
+              Everything is ready. Publish when you are.
+            </p>
+          ) : (
+            missing.map((item) => (
+              <p key={item} className="flex items-center gap-2">
+                <span className="h-5 w-5 shrink-0 rounded-full bg-[var(--bg-surface)]" aria-hidden="true" />
+                {item}
+              </p>
+            ))
+          )}
         </div>
       )}
 
