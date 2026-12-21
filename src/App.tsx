@@ -19,6 +19,7 @@ import { Team } from "./features/team/Team";
 import { AcceptInvite } from "./features/team/AcceptInvite";
 import { Clients } from "./features/clients/Clients";
 import { Settings } from "./features/settings/Settings";
+import { Report } from "./features/report/Report";
 import { Leads } from "./features/leads/Leads";
 import { Inbox } from "./features/inbox/Inbox";
 import { Unanswered } from "./features/unanswered/Unanswered";
@@ -99,6 +100,7 @@ export default function App() {
         </Route>
         <Route path="/app/bots/:botId/review" element={<ReviewDeck />} />
         <Route path="/invite/:token" element={<AcceptInvite />} />
+        <Route path="/r/:token" element={<Report />} />
         <Route path="/dev/kit" element={import.meta.env.DEV ? <DevKit /> : <NotFound />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

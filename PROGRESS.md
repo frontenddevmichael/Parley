@@ -4,13 +4,18 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
-- Last completed task: T6.6 White-label branding and share links.
-- Working on: T6.7 Public report page `/r/:token`.
+- Last completed task: T6.7 Public report page `/r/:token`.
+- Working on: G6 gate report (awaiting human approval).
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
 - Google SSO is deferred by the user; email-code auth waits on Resend keys
 - Known issues: AI keys (B3) are missing on dev, so widget answers escalate plainly instead of answering from facts; extraction, embeddings, and interview extraction are also off. Resend keys (B2) are missing, so handoff email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Two QA bots share the name Maison Ola in dev. WhatsApp connection/sending and Paystack keys (B5/B6) are missing, so Phase 5 live checks are pending.
+
+### T6.7 Public report page (2026-12-21)
+- `convex/agency.ts`: `clientReport` public query by `token`. Returns `null` for empty/unknown tokens, expired links and missing workspaces. Valid links return only `businessName`, `branding` (`name`, `accent`, `logoUrl`), `period` (`days`, `from`, `to`; last 30 days), `stats` (`conversations`, `resolvedByBot`, `handedOff`, `resolutionRate`) and `topQuestions` (top 5 `{ question, count }`). Never returns workspace/bot ids, members, leads, tokens, visitor details or message transcripts. Sandbox conversations are excluded. A bot-scoped link counts only that bot. Branding uses the client workspace's branding, falling back to the agency workspace's branding.
+- `src/features/report/Report.tsx` + route `/r/:token` outside AppShell: standalone read-only page with brand header (logo or initial), period label, four stat cards, top questions list (or "No customer questions in this period.") and "Prepared by" footer. Invalid/expired tokens show "This report link is not valid" in a plain centered card. Works signed out with no app chrome.
+- Verify: `npx convex dev --once` → Convex functions ready (9.36s); `npm run check` → 16 files, 160 tests passed, 0 errors; `npm run build` passed; `node qa/report-shots.mjs` created a real link from the Clients grid (64-char token) and saved `docs/qa/T6.7/report-light-desktop.png`, `report-dark-desktop.png`, `report-dark-mobile.png`, `report-invalid-light-desktop.png`; all four viewed (public signed-out report renders in both themes and 390px; invalid token state plain and clear). New tests (4) in `tests/report.test.ts`: invalid/expired/empty tokens return null, strict safe-field keys and no ID/visitor/transcript leakage, resolved vs handed-off with sandbox exclusion and top-question grouping, bot scoping and agency branding fallback. Note: QA client workspace has 0 conversations, so the shots show the real empty state; populated stats/top questions are covered by tests only.
 
 ### T6.6 White-label branding and share links (2026-12-21)
 - `convex/agency.ts`: `brandingSettings` query (viewer read; `whiteLabelAllowed` true when the workspace plan or its agency workspace plan allows `whiteLabel`; returns name/accent/customDomain/logoUrl), `generateBrandingLogoUploadUrl` (admin + plan gate), `setBranding` (admin/owner + plan gate; validates name, `#RRGGBB` accent, hostname custom domain; stores Convex `logoStorageId`; deletes replaced/removed logos; logs `branding.updated`), `createShareLink` (admin/owner; 64-char random hex token; optional `botId` must belong to the workspace; optional `expiresInDays` 1–365; stores `shareLinks` row `kind: "client_report"`; logs `report.share_link_created`).

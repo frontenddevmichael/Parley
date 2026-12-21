@@ -305,3 +305,109 @@ export const createShareLink = mutation({
     };
   },
 });
+
+const REPORT_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Public client report read through a share link token. Returns only display
+ * fields: branding, period stats and top questions. Never returns workspace or
+ * bot ids, members, leads, credentials, visitor details or message transcripts.
+ */
+export const clientReport = query({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const token = args.token.trim();
+    if (!token) return null;
+    const link = await ctx.db
+      .query("shareLinks")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    if (!link || link.kind !== "client_report") return null;
+    const now = Date.now();
+    if (link.expiresAt !== undefined && link.expiresAt <= now) return null;
+    const workspace = await ctx.db.get(link.workspaceId);
+    if (!workspace) return null;
+
+    let bots = await ctx.db
+      .query("bots")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", link.workspaceId))
+      .take(100);
+    if (link.botId) bots = bots.filter((bot) => bot._id === link.botId);
+
+    const cutoff = now - REPORT_DAYS * DAY_MS;
+    let conversations = 0;
+    let resolvedByBot = 0;
+    let handedOff = 0;
+    const questions = new Map<string, { question: string; answered: number; unanswered: number }>();
+
+    for (const bot of bots) {
+      const convs = await ctx.db
+        .query("conversations")
+        .withIndex("by_bot_lastMessage", (q) => q.eq("botId", bot._id))
+        .order("desc")
+        .take(500);
+      for (const conversation of convs) {
+        if (conversation.channel === "sandbox") continue;
+        if (conversation._creationTime < cutoff) continue;
+        conversations += 1;
+        if (conversation.resolvedByBot) resolvedByBot += 1;
+        else if (conversation.status === "handoff" || conversation.status === "owner") handedOff += 1;
+        const messages = await ctx.db
+          .query("messages")
+          .withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id))
+          .order("asc")
+          .take(100);
+        for (let i = 0; i < messages.length; i++) {
+          const message = messages[i];
+          if (message.role !== "customer") continue;
+          const nextBot = messages.slice(i + 1).find((m) => m.role === "bot");
+          const answered = nextBot?.meta?.decision === "answered";
+          const normalized = message.content.trim().toLowerCase().replace(/\s+/g, " ").slice(0, 200);
+          if (!normalized) continue;
+          const row = questions.get(normalized) ?? {
+            question: message.content.trim().slice(0, 200),
+            answered: 0,
+            unanswered: 0,
+          };
+          if (answered) row.answered += 1;
+          else row.unanswered += 1;
+          questions.set(normalized, row);
+        }
+      }
+    }
+
+    const topQuestions = [...questions.values()]
+      .map((row) => ({ question: row.question, count: row.answered + row.unanswered }))
+      .sort((a, b) => b.count - a.count || a.question.localeCompare(b.question))
+      .slice(0, 5);
+
+    let brand = workspace.branding;
+    if (!brand && workspace.agencyId) {
+      const agency = await ctx.db.get(workspace.agencyId);
+      brand = agency?.branding;
+    }
+    const branding = brand
+      ? {
+          name: brand.name,
+          accent: brand.accent ?? null,
+          logoUrl: brand.logoStorageId ? await ctx.storage.getUrl(brand.logoStorageId) : null,
+        }
+      : null;
+
+    const from = new Date(now - (REPORT_DAYS - 1) * DAY_MS).toISOString().slice(0, 10);
+    const to = new Date(now).toISOString().slice(0, 10);
+    return {
+      businessName: workspace.name,
+      branding,
+      period: { days: REPORT_DAYS, from, to },
+      stats: {
+        conversations,
+        resolvedByBot,
+        handedOff,
+        resolutionRate: conversations > 0 ? resolvedByBot / conversations : null,
+      },
+      topQuestions,
+    };
+  },
+});
