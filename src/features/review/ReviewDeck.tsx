@@ -95,7 +95,7 @@ export function ReviewDeck() {
 
   if (queue === undefined) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] p-6">
+      <div className="flex min-h-[60vh] items-center justify-center p-6">
         <Skeleton className="h-96 w-full max-w-[520px]" />
       </div>
     );
@@ -117,7 +117,7 @@ export function ReviewDeck() {
 
   if (!current) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-[var(--bg-canvas)] px-5 text-center">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-5 px-5 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
           <Check size={28} strokeWidth={2} aria-hidden="true" />
         </span>
@@ -145,8 +145,8 @@ export function ReviewDeck() {
     (current.confidence ?? 0.5) >= 0.9 ? "High" : (current.confidence ?? 0.5) >= 0.6 ? "Medium" : "Low";
 
   return (
-    <BlurFade className="flex min-h-screen flex-col bg-[var(--bg-canvas)]">
-      <header className="flex h-14 items-center justify-between px-4 shadow-[var(--sh-header)] md:px-6">
+    <BlurFade className="flex min-h-[calc(100vh-10rem)] flex-col">
+      <header className="flex h-14 items-center justify-between px-1 md:px-2">
         <button
           type="button"
           onClick={() => navigate(`/app/bots/${botId}/knowledge`)}

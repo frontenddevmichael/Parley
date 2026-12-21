@@ -245,6 +245,7 @@ export function AppShell() {
     if (path.startsWith("/app/unanswered")) return "Unanswered";
     if (path.startsWith("/app/templates")) return "Templates";
     if (path.endsWith("/sandbox")) return "Sandbox";
+    if (path.endsWith("/review")) return "Review";
     if (path.endsWith("/interview")) return "Interview";
     if (path.endsWith("/personality")) return "Personality";
     if (path.endsWith("/rules")) return "Rules";

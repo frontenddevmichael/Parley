@@ -118,6 +118,7 @@ export default function App() {
           <Route path="bots/:botId/catalog" element={<Catalog />} />
           <Route path="bots/:botId/widget" element={<WidgetCustomizer />} />
           <Route path="bots/:botId/channels" element={<Channels />} />
+          <Route path="bots/:botId/review" element={<ReviewDeck />} />
           <Route path="inbox" element={<Inbox />} />
           <Route path="inbox/:conversationId" element={<Inbox />} />
           <Route path="unanswered" element={<Unanswered />} />
@@ -132,7 +133,6 @@ export default function App() {
           <Route path="ask" element={<Navigate to="/app" replace />} />
           <Route path="activity" element={<Ledger />} />
         </Route>
-        <Route path="/app/bots/:botId/review" element={<ReviewDeck />} />
         <Route path="/invite/:token" element={<Provisioned><AcceptInvite /></Provisioned>} />
         <Route path="/r/:token" element={<Report />} />
         <Route path="/dev/kit" element={import.meta.env.DEV ? <DevKit /> : <NotFound />} />

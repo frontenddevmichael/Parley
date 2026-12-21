@@ -384,7 +384,7 @@ export function Channels() {
                 </p>
                 {!whatsapp.configured && waStatus !== "connected" && (
                   <p className="mt-1 text-[13px] text-[var(--warn)]">
-                    Not configured. Ask an admin to set {whatsapp.missing.join(", ")} in the Convex environment.
+                    Setup needed by an admin before WhatsApp can connect.
                   </p>
                 )}
                 {waError && (
@@ -471,7 +471,7 @@ export function Channels() {
                 <p className="mt-1 text-[12px] text-[var(--text-3)]">{igLastActivity}</p>
                 {!instagram.configured && igStatus !== "connected" && (
                   <p className="mt-1 text-[13px] text-[var(--warn)]">
-                    Not configured. Ask an admin to set {instagram.missing.join(", ")} in the Convex environment.
+                    Setup needed by an admin before Instagram can connect.
                   </p>
                 )}
                 {igError && (
