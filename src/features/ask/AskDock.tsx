@@ -9,6 +9,7 @@ import { Logo } from "@/components/ui/Logo";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
+import { friendlyError } from "@/lib/errors";
 
 const TOOL_LABELS: Record<string, string> = {
   proposeAddFact: "Add fact",
@@ -85,8 +86,7 @@ export function AskDock({ open, onOpenChange }: { open: boolean; onOpenChange: (
       });
       if (!activeThreadId) setActiveThreadId(result.threadId);
     } catch (err) {
-      const raw = err instanceof Error ? err.message : "Ask Parley could not answer that.";
-      setError(raw.replace(/^Uncaught Error:\s*/i, ""));
+      setError(friendlyError(err, "Ask Parley could not answer that."));
       setInput(message);
     } finally {
       setSending(false);
@@ -137,7 +137,7 @@ export function AskDock({ open, onOpenChange }: { open: boolean; onOpenChange: (
             setError("I could not hear anything in that recording.");
           }
         } catch (err) {
-          setError(err instanceof Error ? err.message.replace(/^Uncaught Error:\s*/i, "") : "Voice input failed.");
+          setError(friendlyError(err, "Voice input failed."));
         } finally {
           setTranscribing(false);
           inputRef.current?.focus();
@@ -163,7 +163,7 @@ export function AskDock({ open, onOpenChange }: { open: boolean; onOpenChange: (
       await applyAction({ messageId: messageId as never });
       toast("Action applied and logged to the ledger");
     } catch (err) {
-      setActionError(err instanceof Error ? err.message.replace(/^Uncaught Error:\s*/i, "") : "Could not apply this action.");
+      setActionError(friendlyError(err, "Could not apply this action."));
     } finally {
       setBusyId(null);
     }
@@ -175,7 +175,7 @@ export function AskDock({ open, onOpenChange }: { open: boolean; onOpenChange: (
     try {
       await dismissAction({ messageId: messageId as never });
     } catch (err) {
-      setActionError(err instanceof Error ? err.message.replace(/^Uncaught Error:\s*/i, "") : "Could not dismiss this action.");
+      setActionError(friendlyError(err, "Could not dismiss this action."));
     } finally {
       setBusyId(null);
     }

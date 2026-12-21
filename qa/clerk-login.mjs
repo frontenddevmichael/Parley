@@ -2,7 +2,7 @@ import { chromium } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 
 const BASE = "http://127.0.0.1:5173";
-const EMAIL = "parley.qa+clerk_test@example.com";
+const EMAIL = process.env.QA_EMAIL ?? "parley.qa+clerk_test@example.com";
 const PASSWORD = process.env.QA_CLERK_PASSWORD;
 if (!PASSWORD) throw new Error("Set QA_CLERK_PASSWORD (see /tmp/opencode/parley-clerk-qa.txt).");
 

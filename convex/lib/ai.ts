@@ -83,7 +83,10 @@ export async function complete(opts: CompleteOptions): Promise<{ text: string; i
     });
     if (!response.ok) {
       const body = await response.text();
-      throw new Error(`AI provider error (${response.status}): ${body.slice(0, 300)}`);
+      if (response.status === 429) {
+        throw new Error("Parley has reached today's model limit. Try again later, or ask an admin to add provider credits.");
+      }
+      throw new Error(`AI provider error (${response.status}): ${body.slice(0, 200)}`);
     }
     const data = (await response.json()) as {
       choices?: Array<{ message?: { content?: string | null } }>;
