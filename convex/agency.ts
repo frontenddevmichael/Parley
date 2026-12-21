@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { requireMember } from "./lib/authz";
 import { periodKey } from "./lib/format";
 import { summarizeClient } from "./agencyInternal";
@@ -11,6 +12,51 @@ function generatePublicKey(): string {
   let out = "";
   for (const b of bytes) out += b.toString(16).padStart(2, "0");
   return `pk_${out}`;
+}
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const HOSTNAME_RE = /^(?=.{1,200}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
+const WHITE_LABEL_ERROR =
+  "White-label branding is available on the Growth plan. Upgrade in Billing to use it.";
+
+function newShareToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (const b of bytes) out += b.toString(16).padStart(2, "0");
+  return out;
+}
+
+function normalizeDomain(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/\.$/, "");
+}
+
+/**
+ * White-label is allowed when the workspace plan allows it, or when the
+ * workspace belongs to an agency workspace whose plan allows it.
+ */
+async function whiteLabelAllowed(
+  ctx: QueryCtx | MutationCtx,
+  workspace: Doc<"workspaces">,
+): Promise<boolean> {
+  const planKeys = [workspace.plan];
+  if (workspace.agencyId) {
+    const agency = await ctx.db.get(workspace.agencyId);
+    if (agency) planKeys.push(agency.plan);
+  }
+  for (const key of planKeys) {
+    const plan = await ctx.db
+      .query("plans")
+      .withIndex("by_key", (q) => q.eq("key", key))
+      .unique();
+    if (plan?.limits.whiteLabel) return true;
+  }
+  return false;
 }
 
 export const clients = query({
@@ -109,5 +155,153 @@ export const createClient = mutation({
       summary: `Added client workspace ${name}`,
     });
     return { workspaceId, botId, role };
+  },
+});
+
+export const brandingSettings = query({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    const { workspace, role } = await requireMember(ctx, args.workspaceId, "viewer");
+    const allowed = await whiteLabelAllowed(ctx, workspace);
+    const brand = workspace.branding;
+    const logoUrl = brand?.logoStorageId ? await ctx.storage.getUrl(brand.logoStorageId) : null;
+    return {
+      role,
+      whiteLabelAllowed: allowed,
+      branding: brand
+        ? {
+            name: brand.name,
+            accent: brand.accent ?? null,
+            customDomain: brand.customDomain ?? null,
+            logoUrl,
+          }
+        : null,
+    };
+  },
+});
+
+export const generateBrandingLogoUploadUrl = mutation({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    const { workspace } = await requireMember(ctx, args.workspaceId, "admin");
+    if (!(await whiteLabelAllowed(ctx, workspace))) throw new Error(WHITE_LABEL_ERROR);
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+export const setBranding = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    name: v.string(),
+    logoStorageId: v.optional(v.id("_storage")),
+    accent: v.optional(v.string()),
+    customDomain: v.optional(v.string()),
+    removeLogo: v.optional(v.boolean()),
+  },
+  handler: async (ctx, args) => {
+    const { userId, workspace } = await requireMember(ctx, args.workspaceId, "admin");
+    if (!(await whiteLabelAllowed(ctx, workspace))) throw new Error(WHITE_LABEL_ERROR);
+    const name = args.name.trim();
+    if (!name) throw new Error("Give the brand a name.");
+    if (name.length > 80) throw new Error("Use 80 characters or fewer.");
+    let accent: string | undefined;
+    if (args.accent !== undefined && args.accent.trim() !== "") {
+      const candidate = args.accent.trim();
+      if (!HEX_COLOR.test(candidate)) {
+        throw new Error("Accent must be a hex color like #0E8F63.");
+      }
+      accent = candidate.toLowerCase();
+    }
+    let customDomain: string | undefined;
+    if (args.customDomain !== undefined && args.customDomain.trim() !== "") {
+      customDomain = normalizeDomain(args.customDomain);
+      if (!HOSTNAME_RE.test(customDomain)) {
+        throw new Error("Enter a domain like chat.business.com.");
+      }
+    }
+    const previous = workspace.branding;
+    let logoStorageId = previous?.logoStorageId;
+    if (args.removeLogo) {
+      if (logoStorageId) await ctx.storage.delete(logoStorageId);
+      logoStorageId = undefined;
+    }
+    if (args.logoStorageId !== undefined) {
+      const url = await ctx.storage.getUrl(args.logoStorageId);
+      if (!url) throw new Error("Logo upload was not found. Upload it again.");
+      if (logoStorageId && logoStorageId !== args.logoStorageId) {
+        await ctx.storage.delete(logoStorageId);
+      }
+      logoStorageId = args.logoStorageId;
+    }
+    const branding = {
+      name,
+      ...(logoStorageId ? { logoStorageId } : {}),
+      ...(accent ? { accent } : {}),
+      ...(customDomain ? { customDomain } : {}),
+    };
+    await ctx.db.patch(args.workspaceId, { branding });
+    await ctx.db.insert("activity", {
+      workspaceId: args.workspaceId,
+      actor: "owner",
+      actorUserId: userId,
+      action: "branding.updated",
+      targetType: "workspace",
+      targetId: args.workspaceId,
+      summary: `Updated white-label branding to ${name}`,
+    });
+    const logoUrl = logoStorageId ? await ctx.storage.getUrl(logoStorageId) : null;
+    return { branding, logoUrl };
+  },
+});
+
+export const createShareLink = mutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    botId: v.optional(v.id("bots")),
+    expiresInDays: v.optional(v.number()),
+  },
+  handler: async (ctx, args) => {
+    const { userId } = await requireMember(ctx, args.workspaceId, "admin");
+    let botId: Id<"bots"> | undefined;
+    if (args.botId) {
+      const bot = await ctx.db.get(args.botId);
+      if (!bot || bot.workspaceId !== args.workspaceId) {
+        throw new Error("That bot does not belong to this workspace.");
+      }
+      botId = bot._id;
+    }
+    let expiresAt: number | undefined;
+    const now = Date.now();
+    if (args.expiresInDays !== undefined) {
+      if (!Number.isInteger(args.expiresInDays) || args.expiresInDays < 1 || args.expiresInDays > 365) {
+        throw new Error("Share link expiry must be between 1 and 365 days.");
+      }
+      expiresAt = now + args.expiresInDays * 24 * 60 * 60 * 1000;
+    }
+    const token = newShareToken();
+    const linkId = await ctx.db.insert("shareLinks", {
+      workspaceId: args.workspaceId,
+      ...(botId ? { botId } : {}),
+      token,
+      kind: "client_report",
+      ...(expiresAt ? { expiresAt } : {}),
+    });
+    await ctx.db.insert("activity", {
+      workspaceId: args.workspaceId,
+      actor: "owner",
+      actorUserId: userId,
+      action: "report.share_link_created",
+      targetType: "shareLink",
+      targetId: linkId,
+      summary: `Created a client report link${botId ? " for one bot" : ""}`,
+    });
+    return {
+      linkId,
+      token,
+      workspaceId: args.workspaceId,
+      botId: botId ?? null,
+      expiresAt: expiresAt ?? null,
+      createdAt: now,
+    };
   },
 });

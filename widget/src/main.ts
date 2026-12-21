@@ -24,6 +24,12 @@ type WidgetHistory = {
     greeting: string;
     showSources: boolean;
     logoUrl: string | null;
+    branding: {
+      name: string;
+      accent: string | null;
+      logoUrl: string | null;
+      customDomain: string | null;
+    } | null;
   };
   messages: WidgetMessage[];
 };
@@ -111,7 +117,7 @@ type WidgetHistory = {
   function render() {
     root.textContent = "";
     const config = history?.config;
-    const accent = config?.accent ?? "#0E8F63";
+    const accent = config?.branding?.accent ?? config?.accent ?? "#0E8F63";
     const wrap = el("div", `wrap ${config?.position ?? "right"}`);
     if (open) {
       const panel = el("div", "panel");
@@ -237,7 +243,8 @@ type WidgetHistory = {
         await submit();
       });
       panel.appendChild(composer);
-      panel.appendChild(el("div", "foot", "Powered by Parley"));
+      const footText = config?.branding?.name ? config.branding.name : "Powered by Parley";
+      panel.appendChild(el("div", "foot", footText));
       wrap.appendChild(panel);
     }
 

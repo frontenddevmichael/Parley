@@ -114,6 +114,16 @@ export const history = query({
       });
     }
     const logoUrl = bot.widget.logoStorageId ? await ctx.storage.getUrl(bot.widget.logoStorageId) : null;
+    const workspace = await ctx.db.get(bot.workspaceId);
+    const brand = workspace?.branding;
+    const branding = brand
+      ? {
+          name: brand.name,
+          accent: brand.accent ?? null,
+          logoUrl: brand.logoStorageId ? await ctx.storage.getUrl(brand.logoStorageId) : null,
+          customDomain: brand.customDomain ?? null,
+        }
+      : null;
     return {
       conversation: {
         status: conversation.status,
@@ -126,6 +136,7 @@ export const history = query({
         greeting: bot.personality.greeting ?? `Hi, welcome to ${bot.name}. Ask me anything.`,
         showSources,
         logoUrl,
+        branding,
       },
       messages,
     };

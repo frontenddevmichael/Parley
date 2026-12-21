@@ -22,6 +22,7 @@ export function Clients() {
   const createWorkspace = useMutation(api.workspaces.create);
   const createClient = useMutation(api.agency.createClient);
   const setDefault = useMutation(api.workspaces.setDefault);
+  const createShareLink = useMutation(api.agency.createShareLink);
 
   const [showForm, setShowForm] = useState(false);
   const [name, setName] = useState("");
@@ -29,6 +30,13 @@ export function Clients() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
+  const [shareFor, setShareFor] = useState<string | null>(null);
+  const [shareDays, setShareDays] = useState("30");
+  const [shareBusy, setShareBusy] = useState<string | null>(null);
+  const [shareLinks, setShareLinks] = useState<
+    Record<string, { url: string; expiresAt: number | null }>
+  >({});
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   if (current === undefined || data === undefined) {
     return <Skeleton className="h-[420px] w-full" />;
@@ -78,6 +86,41 @@ export function Clients() {
       setError(err instanceof Error ? err.message : "Could not create the client workspace.");
     } finally {
       setBusy(null);
+    }
+  };
+
+  const shareReport = async (clientId: string) => {
+    if (shareBusy) return;
+    setError(null);
+    setShareBusy(clientId);
+    try {
+      const expiresInDays = shareDays === "" ? undefined : Number(shareDays);
+      const result = await createShareLink({
+        workspaceId: clientId as never,
+        expiresInDays,
+      });
+      const origin = typeof window !== "undefined" ? window.location.origin : "";
+      setShareLinks((prev) => ({
+        ...prev,
+        [clientId]: { url: `${origin}/r/${result.token}`, expiresAt: result.expiresAt },
+      }));
+      setShareFor(clientId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the report link.");
+    } finally {
+      setShareBusy(null);
+    }
+  };
+
+  const copyShareLink = async (clientId: string) => {
+    const link = shareLinks[clientId];
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.url);
+      setCopiedId(clientId);
+      window.setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      setError("Could not copy the link. Select and copy it manually.");
     }
   };
 
@@ -271,6 +314,66 @@ export function Clients() {
                   </div>
                 )}
               </dl>
+              {canManage && (
+                <div className="flex flex-col gap-2">
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() => void shareReport(client.workspaceId)}
+                    disabled={shareBusy === client.workspaceId}
+                  >
+                    {shareBusy === client.workspaceId ? "Creating link…" : "Share report"}
+                  </Button>
+                  {shareFor === client.workspaceId && shareLinks[client.workspaceId] && (
+                    <div
+                      role="status"
+                      className="flex flex-col gap-2 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] px-3 py-2.5 text-[13px] leading-5"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="flex items-center gap-2 text-[12px] text-[var(--text-2)]">
+                          Expires
+                          <select
+                            value={shareDays}
+                            aria-label={`Expiry for ${client.name} report link`}
+                            onChange={(e) => setShareDays(e.target.value)}
+                            className="h-8 rounded-[var(--r-xs)] bg-[var(--bg-surface)] px-2 text-[12px] text-[var(--text-1)] focus:outline-none"
+                          >
+                            <option value="">Never</option>
+                            <option value="7">In 7 days</option>
+                            <option value="30">In 30 days</option>
+                            <option value="90">In 90 days</option>
+                          </select>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => void shareReport(client.workspaceId)}
+                          className="cursor-pointer border-0 bg-transparent text-[12px] text-[var(--accent)] underline underline-offset-2"
+                        >
+                          New link
+                        </button>
+                      </div>
+                      <code className="min-w-0 truncate rounded-[var(--r-xs)] bg-[var(--bg-surface)] px-2 py-1 text-[12px] text-[var(--text-2)]">
+                        {shareLinks[client.workspaceId].url}
+                      </code>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[12px] text-[var(--text-3)]">
+                          {shareLinks[client.workspaceId].expiresAt
+                            ? `Expires ${new Date(shareLinks[client.workspaceId].expiresAt as number).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}`
+                            : "No expiry"}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void copyShareLink(client.workspaceId)}
+                        >
+                          {copiedId === client.workspaceId ? "Copied" : "Copy link"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="mt-auto pt-1">
                 <Button
                   variant="secondary"

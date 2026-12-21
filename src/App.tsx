@@ -18,6 +18,7 @@ import { Billing } from "./features/billing/Billing";
 import { Team } from "./features/team/Team";
 import { AcceptInvite } from "./features/team/AcceptInvite";
 import { Clients } from "./features/clients/Clients";
+import { Settings } from "./features/settings/Settings";
 import { Leads } from "./features/leads/Leads";
 import { Inbox } from "./features/inbox/Inbox";
 import { Unanswered } from "./features/unanswered/Unanswered";
@@ -91,6 +92,7 @@ export default function App() {
           <Route path="billing" element={<Billing />} />
           <Route path="team" element={<Team />} />
           <Route path="clients" element={<Clients />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="leads" element={<Leads />} />
           <Route path="ask" element={<Ask />} />
           <Route path="activity" element={<Ledger />} />

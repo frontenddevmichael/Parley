@@ -155,6 +155,102 @@ export const update = mutation({
   },
 });
 
+export const exportData = query({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    const { workspace } = await requireMember(ctx, args.workspaceId, "admin");
+    const bots = await ctx.db
+      .query("bots")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+      .collect();
+    const botRows = [];
+    for (const bot of bots) {
+      const facts = await ctx.db
+        .query("facts")
+        .withIndex("by_bot_status", (q) => q.eq("botId", bot._id))
+        .collect();
+      botRows.push({
+        name: bot.name,
+        status: bot.status,
+        templateKey: bot.templateKey ?? null,
+        personality: bot.personality,
+        proactivity: bot.proactivity,
+        rules: bot.rules,
+        facts: facts.map((fact) => ({
+          category: fact.category,
+          statement: fact.statement,
+          status: fact.status,
+          origin: fact.origin,
+        })),
+      });
+    }
+    const memberships = await ctx.db
+      .query("memberships")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+      .collect();
+    const members = [];
+    for (const membership of memberships) {
+      const user = await ctx.db.get(membership.userId);
+      members.push({ email: user?.email ?? null, name: user?.name ?? null, role: membership.role });
+    }
+    const conversations = await ctx.db
+      .query("conversations")
+      .withIndex("by_workspace_lastMessage", (q) => q.eq("workspaceId", args.workspaceId))
+      .collect();
+    const leads = await ctx.db
+      .query("leads")
+      .withIndex("by_workspace", (q) => q.eq("workspaceId", args.workspaceId))
+      .collect();
+    return {
+      exportedAt: new Date().toISOString(),
+      workspace: {
+        name: workspace.name,
+        kind: workspace.kind,
+        plan: workspace.plan,
+        timezone: workspace.timezone,
+        avgOrderValueKobo: workspace.avgOrderValueKobo ?? null,
+        branding: workspace.branding
+          ? {
+              name: workspace.branding.name,
+              accent: workspace.branding.accent ?? null,
+              customDomain: workspace.branding.customDomain ?? null,
+            }
+          : null,
+      },
+      bots: botRows,
+      members,
+      counts: { conversations: conversations.length, leads: leads.length },
+    };
+  },
+});
+
+export const requestDeletion = mutation({
+  args: { workspaceId: v.id("workspaces"), confirmName: v.string() },
+  handler: async (ctx, args) => {
+    const { userId, workspace } = await requireMember(ctx, args.workspaceId, "owner");
+    if (args.confirmName.trim().toLowerCase() !== workspace.name.trim().toLowerCase()) {
+      throw new Error("Type the workspace name to confirm.");
+    }
+    await ctx.db.insert("systemEvents", {
+      level: "warn",
+      scope: "workspace.deletion_requested",
+      workspaceId: args.workspaceId,
+      message: `Owner requested deletion of workspace ${workspace.name}`,
+      data: { requestedBy: userId },
+    });
+    await ctx.db.insert("activity", {
+      workspaceId: args.workspaceId,
+      actor: "owner",
+      actorUserId: userId,
+      action: "workspace.deletion_requested",
+      targetType: "workspace",
+      targetId: args.workspaceId,
+      summary: `Requested deletion of workspace ${workspace.name}`,
+    });
+    return { requested: true };
+  },
+});
+
 export const setDefault = mutation({
   args: { workspaceId: v.id("workspaces") },
   handler: async (ctx, args) => {

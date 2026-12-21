@@ -32,6 +32,7 @@ import {
   Plugs,
   CurrencyNgn,
   Wallet,
+  Gauge,
 } from "@/components/icons";
 import { BlurFade, Reveal, Stagger } from "@/components/motion/Reveal";
 import { Link } from "react-router-dom";
@@ -62,6 +63,7 @@ const PRIMARY_NAV: NavItem[] = [
   { label: "Billing", icon: Wallet, to: "/app/billing", ready: true },
   { label: "Team", icon: Users, to: "/app/team", ready: true },
   { label: "Clients", icon: Folder, to: "/app/clients", ready: true },
+  { label: "Settings", icon: Gauge, to: "/app/settings", ready: true },
 ];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
@@ -196,6 +198,7 @@ export function AppShell() {
     if (path.startsWith("/app/billing")) return "Billing";
     if (path.startsWith("/app/team")) return "Team";
     if (path.startsWith("/app/clients")) return "Clients";
+    if (path.startsWith("/app/settings")) return "Settings";
     if (path.startsWith("/app/leads")) return "Leads";
     if (path.startsWith("/app/inbox")) return "Inbox";
     if (path.startsWith("/app/unanswered")) return "Unanswered";
@@ -684,6 +687,7 @@ export function AppShell() {
                   { label: "Billing", to: "/app/billing" },
                   { label: "Team", to: "/app/team" },
                   { label: "Clients", to: "/app/clients" },
+                  { label: "Settings", to: "/app/settings" },
                   { label: "Bots", to: "/app/bots" },
                   { label: "Add fact in Ask Parley", to: "/app/ask" },
                 ].filter((screen) => !q || screen.label.toLowerCase().includes(q));
@@ -801,6 +805,7 @@ export function AppShell() {
                 { label: "Billing", to: "/app/billing" },
                 { label: "Team", to: "/app/team" },
                 { label: "Clients", to: "/app/clients" },
+                { label: "Settings", to: "/app/settings" },
               ].map((item) => (
                 <button
                   key={item.to}
