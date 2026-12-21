@@ -147,7 +147,8 @@ export function decideSystemPrompt(): string {
     "Reply with JSON only: {answerable, factIds, intent, persona, language, escalateReason}. " +
     "intent is one of browse, price_check, ready_to_buy, support, complaint, other. " +
     "language is one of en, pcm, yo, ha, ig, other. " +
-    "Only set answerable true when the facts contain the answer."
+    "Set answerable true when any provided fact answers the question, including a fact that says the business does not offer something or does not know. " +
+    "Set answerable false only when no fact answers the question."
   );
 }
 

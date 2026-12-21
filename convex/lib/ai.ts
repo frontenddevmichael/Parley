@@ -76,6 +76,8 @@ export async function complete(opts: CompleteOptions): Promise<{ text: string; i
       body: JSON.stringify({
         model: opts.model,
         max_tokens: opts.maxTokens ?? 1024,
+        // Reasoning models spend the whole token budget on hidden thinking and return empty content.
+        reasoning: { enabled: false },
         messages,
       }),
     });
