@@ -372,24 +372,37 @@ export function Overview() {
         </Reveal>
 
         <Reveal className="lg:col-span-5">
-          <Card className="h-full p-[18px] md:p-6">
+          <Card className="flex h-full flex-col p-[18px] md:p-6">
             <CardTitle note={`last ${range} days`}>Summary</CardTitle>
-            <dl className="m-0 mt-2 flex flex-col p-0">
-              {summaryRows.map((row, index) => (
-                <div
-                  key={row.label}
-                  className={cn(
-                    "flex items-baseline justify-between gap-3 py-2.5",
-                    index > 0 && "border-t border-[var(--hairline)]",
-                  )}
-                >
-                  <dt className="text-[14px] text-[var(--text-2)]">{row.label}</dt>
-                  <dd className="tabular m-0 text-[15px] font-medium text-[var(--text-1)]">{row.value}</dd>
+
+            <div className="mt-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="tabular text-[26px] leading-7 font-light tracking-[-0.03em]">
+                  {rate === null ? "—" : `${Math.round(rate * 100)}%`}
+                </span>
+                <span className="tabular text-[12px] text-[var(--text-3)]">
+                  {overview.resolvedByBot} of {overview.conversations}
+                </span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[var(--bg-surface-2)]" aria-hidden="true">
+                <span
+                  className="block h-full rounded-full bg-[var(--ink)] transition-[width] duration-300"
+                  style={{ width: `${Math.round((rate ?? 0) * 100)}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[12px] text-[var(--text-3)]">resolved by Parley, no handoff</p>
+            </div>
+
+            <dl className="m-0 mt-4 grid grid-cols-2 gap-x-4 gap-y-3 p-0">
+              {summaryRows.slice(1).map((row) => (
+                <div key={row.label}>
+                  <dd className="tabular m-0 text-[15px] leading-5 font-medium text-[var(--text-1)]">{row.value}</dd>
+                  <dt className="text-[11px] leading-4 text-[var(--text-3)]">{row.label}</dt>
                 </div>
               ))}
             </dl>
 
-            <div className="mt-3 border-t border-[var(--hairline)] pt-3.5">
+            <div className="mt-4 flex-1 border-t border-[var(--hairline)] pt-3.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--text-3)]">Channels</p>
                 <Link to="/app/insights" className="text-[12px] text-[var(--text-3)] no-underline hover:text-[var(--text-1)]">
