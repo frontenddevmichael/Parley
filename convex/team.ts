@@ -322,9 +322,9 @@ export const inviteByToken = query({
       .query("invites")
       .withIndex("by_token", (q) => q.eq("token", args.token))
       .unique();
-    if (!invite) throw new Error("This invite link is not valid.");
+    if (!invite) return null;
     const workspace = await ctx.db.get(invite.workspaceId);
-    if (!workspace) throw new Error("This invite link is not valid.");
+    if (!workspace) return null;
     const inviter = await ctx.db.get(invite.invitedBy);
     const me = await ctx.db.get(userId);
     const membership = await ctx.db

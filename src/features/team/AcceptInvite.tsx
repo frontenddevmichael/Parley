@@ -56,6 +56,21 @@ export function AcceptInvite() {
     return shell(<Skeleton className="h-36 w-full" />);
   }
 
+  if (invite === null) {
+    return shell(
+      <div className="flex flex-col gap-3">
+        <p className="text-[12px] uppercase tracking-[0.08em] text-[var(--text-3)]">Parley invite</p>
+        <h1 className="text-[20px] font-semibold leading-6">This invite link is not valid</h1>
+        <p className="text-[13px] leading-5 text-[var(--text-2)]">
+          It may have been revoked, or the link is incomplete. Ask the workspace admin for a new one.
+        </p>
+        <Link to="/app">
+          <Button className="w-full">Go to my workspace</Button>
+        </Link>
+      </div>,
+    );
+  }
+
   const acceptInvite = async () => {
     if (busy) return;
     setError(null);

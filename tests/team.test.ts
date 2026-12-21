@@ -244,10 +244,10 @@ describe("phase 6: team and invites", () => {
     const wrongPreview = await asUser(t, wrongUser).query(api.team.inviteByToken, {
       token: created.token,
     });
-    expect(wrongPreview.emailMatches).toBe(false);
-    await expect(
-      asUser(t, wrongUser).query(api.team.inviteByToken, { token: "nope" }),
-    ).rejects.toThrow(/not valid/);
+    expect(wrongPreview?.emailMatches).toBe(false);
+    expect(
+      await asUser(t, wrongUser).query(api.team.inviteByToken, { token: "nope" }),
+    ).toBeNull();
     await expect(t.query(api.team.inviteByToken, { token: created.token })).rejects.toThrow(/Sign in/);
 
     await expect(
@@ -298,7 +298,7 @@ describe("phase 6: team and invites", () => {
     const expiredPreview = await asUser(t, secondUser).query(api.team.inviteByToken, {
       token: second.token,
     });
-    expect(expiredPreview.expired).toBe(true);
+    expect(expiredPreview?.expired).toBe(true);
     await expect(
       asUser(t, secondUser).mutation(api.team.acceptInvite, { token: second.token }),
     ).rejects.toThrow(/expired/);
