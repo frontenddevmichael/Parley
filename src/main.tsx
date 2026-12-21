@@ -7,7 +7,10 @@ import "@fontsource-variable/geist";
 import "./styles/tokens.css";
 import { ThemeProvider } from "./lib/theme";
 import { ToastProvider } from "./components/ui/Toast";
+import { initPwa } from "./lib/pwa";
 import App from "./App";
+
+initPwa();
 
 const convexUrl = import.meta.env.VITE_CONVEX_URL as string | undefined;
 if (!convexUrl) {

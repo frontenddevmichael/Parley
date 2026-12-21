@@ -42,6 +42,7 @@ import { useTheme, type ThemeChoice } from "@/lib/theme";
 import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
+import { InstallPrompt } from "@/components/InstallPrompt";
 import { Donut } from "@/components/charts/ChartKit";
 
 type NavItem = {
@@ -576,6 +577,7 @@ export function AppShell() {
           </header>
 
           <main className="mx-auto w-full max-w-[1120px] flex-1 px-5 pb-32 pt-6 md:px-8 md:pb-10 md:pt-8">
+            <InstallPrompt />
             <BlurFade key={location.pathname}>
               <Outlet context={{ firstName }} />
             </BlurFade>
