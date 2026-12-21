@@ -5,7 +5,7 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
 - Last completed task: T6.7 Public report page `/r/:token`.
-- Working on: G6 gate report (awaiting human approval).
+- Working on: G6 gate report ready for review (awaiting human approval).
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -67,6 +67,54 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - `convex/seed.ts`: optional `PAYSTACK_PLAN_STARTER` and `PAYSTACK_PLAN_GROWTH` env values set `paystackPlanCode` on insert. `.env.example` updated.
 - Schema (additive): indexes `subscriptions.by_paystack_subscription` and `subscriptions.by_paystack_customer`.
 - Verify: `npx convex dev --once` → Convex functions ready (8.28s), indexes added; `npx vitest run tests/phase6.test.ts` → 4 tests passed; `npm run check` → 12 files, 138 tests passed, 0 errors. Tests cover `billing.current`/`usage` + authz, `startCheckout` authz/validation/mocked Paystack initialize, subscription webhook lifecycle + idempotency + downgrade/upgrade limits, and webhook event parsing. Not done: live Paystack checkout/webhook (B6).
+
+## Gate 6 report (Phase 6: Billing, team, agency)
+**What was built**
+- Billing: `billing.current`/`startCheckout`/`usage`, `billingInternal.prepareCheckout`/`applyWebhook`/`enforce`, platform-signed `POST /webhooks/paystack` subscription branch (plan sync, renewal, past-due, cancel, idempotent), seeded Paystack plan codes (optional env), usage limit helper `convex/lib/limits.ts` and enforcement for conversations, pages, bots and members; Billing screen `/app/billing` (current plan, meters, plan comparison, checkout states, empty invoices card).
+- Team: `convex/team.ts` (`members`, `invite`, `revokeInvite`, `setRole`, `removeMember`, `inviteByToken`, `acceptInvite`), invite email via Resend with Not configured fallback, Team screen `/app/team`, Accept invite `/invite/:token`.
+- Agency: `agency.clients`/`createClient`, agency workspace creation from `/app/clients`, client health chips from real data, workspace switcher and client workspace access, `brandingSettings`/`setBranding`/`generateBrandingLogoUploadUrl` with plan gate and Convex storage logo, `createShareLink` scoped random tokens with optional expiry, Settings screen `/app/settings` (workspace, theme, notifications, white-label, data export/delete request), Clients "Share report" action, public report query `clientReport` and `/r/:token` page with invalid-link state, widget config/footer branding.
+
+**Acceptance criteria (doc 07 Phase 6)**
+- [PASS — tested] **Upgrading and downgrading changes limits immediately; hitting a cap produces the documented graceful behaviour and notifications.** Evidence: `tests/phase6.test.ts` (subscription lifecycle plan switch up/down, limits follow plan, bot cap refusal + upgrade + downgrade, page cap at create/extract and page count, member limit with live counts; conversation cap escalates and notifies owners in `answer.respond` tests), `tests/team.test.ts` (invite blocked over member cap, accept re-checks cap), Billing screen meters.
+- [PASS — tested] **A viewer cannot edit; an admin can; tests cover each function.** Evidence: authz tests for every new Phase 6 function: `billing.current`/`startCheckout`/`usage` (viewer/editor forbidden, owner allowed), `team.*` (owner/admin/editor/viewer/non-member matrix, owner protected, self actions blocked), `agency.clients`/`createClient` (viewer/editor denied, non-agency denied, outsider denied), `agency.brandingSettings`/`setBranding`/`generateBrandingLogoUploadUrl`/`createShareLink` (role and plan gates), `workspaces.exportData`/`requestDeletion` (admin/owner boundaries). UI shows read-only notes for viewers/editors on Team, Billing, Clients and Settings.
+- [PASS — tested and viewed] **An agency can create a client workspace, switch into it, and share a read-only report that exposes nothing else.** Evidence: `tests/agency.test.ts` (create client, listMine, switch context/current), `tests/agencyBranding.test.ts` (share token 64 hex chars, distinct, workspace/bot scoped, expiry), `tests/report.test.ts` (invalid/empty/expired token → null; strict safe keys; serialized report contains no workspace/bot ids, visitor name/phone/email, member email or raw transcripts; sandbox excluded; top questions grouped), QA shots `clients-light-desktop.png`, `clients-share-light-desktop.png`, `report-*.png`.
+- [PENDING B6] **Live Paystack subscription checkout and webhook.** Blocked on B6 (test keys and plan codes). Checkout initialize and webhook signature/plan state are covered by mocked tests; no live Paystack payment run.
+
+**Screenshots index**
+- `docs/qa/T6.3/billing-{light,dark}-desktop.png`, `billing-dark-mobile.png`
+- `docs/qa/T6.4/team-{light,dark}-desktop.png`, `team-dark-mobile.png`
+- `docs/qa/T6.5/clients-{light,dark}-desktop.png`, `clients-dark-mobile.png`
+- `docs/qa/T6.6/settings-{light,dark}-desktop.png`, `settings-dark-mobile.png`, `clients-share-light-desktop.png`
+- `docs/qa/T6.7/report-{light,dark}-desktop.png`, `report-dark-mobile.png`, `report-invalid-light-desktop.png`
+
+**Deviations from docs**
+- No invoice table in v1: Paystack emails receipts and subscription webhooks sync plan/renewal; Billing shows a clear empty invoices card.
+- Team logic and invite functions live in `convex/team.ts` as TASKS.md names, not under `workspaces` as the schema doc listed.
+- White-label is allowed when the workspace plan or its agency workspace plan has `whiteLabel`; client workspaces stay on Free and inherit the agency's Growth entitlement.
+- Settings data deletion is a recorded owner request (`workspaces.requestDeletion`, name confirmation, system event + activity row), not automatic deletion; export downloads real workspace JSON.
+- Custom domain is validated and stored on branding but not DNS-verified or routed in v1.
+- Report period is the last 30 days (UTC date labels); resolved vs handed-off uses `resolvedByBot` and `handoff`/`owner` status; top 5 normalized customer questions.
+- Report branding falls back from the client workspace to its agency workspace.
+
+**Known issues**
+- Live Paystack subscription checkout/webhook not exercised (B6).
+- Live invite email not exercised (B2); UI shows copyable invite link when email is not configured.
+- Unlocked white-label form was not viewed in a browser (dev workspace is on Free); its locked state was viewed. Logo upload was not clicked in the browser.
+- QA client workspace has 0 conversations, so the public report shots show the real empty state; populated stats/top questions are covered by tests.
+- Existing Phase 1–5 blockers remain (AI keys B3, Resend B2, encryption key B4, WhatsApp/Meta B5).
+
+**Schema changes (additive only)**
+- Indexes `subscriptions.by_paystack_subscription` and `subscriptions.by_paystack_customer` (T6.1). No table or field renames or removals in Phase 6.
+
+**BLOCKERS.md summary**
+- Open: B1 Google OAuth (deferred by user), B2 Resend keys/sender, B3 AI keys, B4 `ENCRYPTION_KEY`, B5 Meta app/WABA, B6 Paystack keys/plan codes.
+- Resolved: B7 test login, B8 missing docs, B9 Convex init.
+
+**Spec questions for G6 review**
+- Should `requestDeletion` perform an immediate hard delete (with cascade) or stay a recorded request until a human confirms? Current build records the request and emails/notifies; it does not delete.
+- Should the custom domain be validated against DNS/HTTPS in v1, or is storing it on the branding enough for now?
+- For the client report, is a fixed 30-day period acceptable, or should the share link store a range and/or the agency choose it at link creation?
+- Phase 7 T7.1 (Instagram) depends on Meta app approval (B5) and T7.2 voice depends on AI/transcription keys (B3). Confirm whether to proceed with the parts that do not need live keys and leave live checks pending, as in earlier phases.
 
 ## Gate 5 report (Phase 5: WhatsApp, payments, leads)
 **What was built**
