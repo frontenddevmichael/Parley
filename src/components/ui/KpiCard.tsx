@@ -1,7 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import NumberFlow from "@number-flow/react";
 import { Card } from "@/components/ui/Card";
-import { Spark } from "@/components/charts/ChartKit";
 import type { AppIconProps } from "@/components/icons";
 import { cn } from "@/lib/cn";
 
@@ -15,31 +14,29 @@ type Props = {
   suffix?: string;
   caption?: ReactNode;
   tone?: Tone;
-  spark?: { data: object[]; dataKey: string };
   className?: string;
 };
 
-/** Compact metric card: icon bubble, animated numeral, caption, optional sparkline. */
-export function KpiCard({ label, icon: Icon, value, suffix, caption, tone = "neutral", spark, className }: Props) {
+const TONE_COLOR: Record<Tone, string> = {
+  neutral: "var(--text-3)",
+  ok: "var(--ok)",
+  warn: "var(--warn)",
+  info: "var(--info)",
+};
+
+/** Stat card: quiet label, an inset numeral panel with a contextual icon, a hairline, then the caption. */
+export function KpiCard({ label, icon: Icon, value, suffix, caption, tone = "neutral", className }: Props) {
   return (
-    <Card className={cn("flex flex-col gap-2.5 p-3", className)} hoverable>
-      <div className="flex items-center gap-2.5">
-        <Icon size={16} weight="duotone" style={{ color: tone === "ok" ? "var(--ok)" : tone === "warn" ? "var(--warn)" : tone === "info" ? "var(--info)" : "var(--text-1)" }} aria-hidden="true" />
-        <span className="flex min-w-0 items-center gap-1 truncate text-[13px] text-[var(--text-2)]">{label}</span>
+    <Card className={cn("flex flex-col  p-4", className)} hoverable>
+      <span className="text-[13px] leading-[18px] text-[var(--text-2)]">{label}</span>
+      <div className="flex items-start justify-between  rounded-[var(--r-md)] px-0 py-0">
+        <span className="tabular min-w-0 text-[36px] leading-[40px] font-medium tracking-[-0.03em] text-[var(--text-1)]">
+          {typeof value === "number" ? <NumberFlow value={value} suffix={suffix} /> : value}
+        </span>
+        <Icon size={16} weight="duotone" aria-hidden="true" className="mt-1 shrink-0" style={{ color: TONE_COLOR[tone] }} />
       </div>
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <div className="tabular text-[28px] leading-[32px] font-light tracking-[-0.03em] text-[var(--text-1)]">
-            {typeof value === "number" ? <NumberFlow value={value} suffix={suffix} /> : value}
-          </div>
-          {caption && <div className="mt-1 text-[12px] leading-4 text-[var(--text-3)]">{caption}</div>}
-        </div>
-        {spark && (
-          <div className="w-24 shrink-0">
-            <Spark data={spark.data} dataKey={spark.dataKey} color={tone === "ok" ? "var(--ok)" : "var(--ink)"} />
-          </div>
-        )}
-      </div>
+      <div className="h-px " aria-hidden="true" />
+      {caption && <span className="text-[12px] leading-4 text-[var(--text-3)]">{caption}</span>}
     </Card>
   );
 }

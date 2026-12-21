@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -12,20 +12,23 @@ import {
   Hourglass,
   Info,
   Lightning,
+  Plus,
   Rocket,
   SealCheck,
   Sparkles,
   Users,
 } from "@/components/icons";
 import { api } from "../../../convex/_generated/api";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Donut, TrendBars } from "@/components/charts/ChartKit";
 import { KpiCard } from "@/components/ui/KpiCard";
 import { Segmented } from "@/components/ui/Segmented";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { NivoTrendChart } from "@/components/charts/NivoTrend";
 import { Reveal, Stagger } from "@/components/motion/Reveal";
 import { cn } from "@/lib/cn";
-import { formatNairaCompact, formatRelative } from "@/lib/format";
+import { CHANNEL_FILLS, channelLabel } from "@/lib/channels";
+import { formatDuration, formatNairaCompact, formatRelative } from "@/lib/format";
 
 type ShellContext = { firstName: string | null };
 type RangeDays = 7 | 30 | 90;
@@ -72,14 +75,17 @@ function EstimateInfo({ text }: { text: string }) {
   );
 }
 
-function CardTitle({ children, to, action }: { children: string; to?: string; action?: string }) {
+function CardTitle({ children, to, action, note }: { children: string; to?: string; action?: string; note?: string }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">{children}</h2>
+      <h2 className="flex min-w-0 items-center gap-2 text-[15px] leading-6 font-medium tracking-[-0.01em]">
+        {children}
+        {note && <span className="truncate text-[12px] font-normal text-[var(--text-3)]">· {note}</span>}
+      </h2>
       {to && action && (
         <Link
           to={to}
-          className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface-2)] px-2.5 py-1 text-[12px] text-[var(--text-2)] no-underline transition-colors hover:text-[var(--text-1)]"
+          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--bg-surface-2)] px-2.5 py-1 text-[12px] text-[var(--text-2)] no-underline transition-colors hover:text-[var(--text-1)]"
         >
           {action}
           <ArrowUpRight size={12} aria-hidden="true" />
@@ -91,13 +97,15 @@ function CardTitle({ children, to, action }: { children: string; to?: string; ac
 
 export function Overview() {
   const { firstName } = useOutletContext<ShellContext>();
+  const navigate = useNavigate();
   const current = useQuery(api.workspaces.current);
   const workspaceId = current?.workspace._id;
   const [range, setRange] = useState<RangeDays>(7);
   const overview = useQuery(api.insights.overview, workspaceId ? { workspaceId, rangeDays: range } : "skip");
-  const series = useQuery(api.insights.chartSeries, workspaceId ? { workspaceId, rangeDays: range } : "skip");
   const activity = useQuery(api.activity.list, workspaceId ? { workspaceId, limit: 8 } : "skip");
   const bots = useQuery(api.bots.list, workspaceId ? { workspaceId } : "skip");
+  const needsCount = useQuery(api.conversations.needsCount, workspaceId ? { workspaceId } : "skip");
+  const openQuestions = useQuery(api.unanswered.workspaceOpenCount, workspaceId ? { workspaceId } : "skip");
   const paginationOpts = useMemo(() => ({ numItems: 5, cursor: null }), []);
   const handoffs = useQuery(
     api.conversations.list,
@@ -108,14 +116,21 @@ export function Overview() {
   if (current === undefined || !overview) {
     return (
       <div className="flex flex-col gap-5">
-        <Skeleton className="h-10 w-72" />
+        <Skeleton className="h-11 w-72" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-28 w-full" />
-          <Skeleton className="h-28 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
         </div>
-        <Skeleton className="h-64 w-full" />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <Skeleton className="h-64 w-full lg:col-span-7" />
+          <Skeleton className="h-64 w-full lg:col-span-5" />
+        </div>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <Skeleton className="h-72 w-full lg:col-span-7" />
+          <Skeleton className="h-72 w-full lg:col-span-5" />
+        </div>
       </div>
     );
   }
@@ -166,26 +181,58 @@ export function Overview() {
   ];
   const doneCount = steps.filter((s) => s.done).length;
   const unresolved = unanswered ?? [];
-  const waiting = (handoffs?.page.length ?? 0) + unresolved.length;
+  const waiting = (needsCount ?? 0) + (openQuestions ?? 0);
   const fresh = (overview.conversations ?? 0) === 0;
-  const chartData = (series ?? []).map((point) => ({ ...point, label: shortDay(point.day) }));
   const rate = overview.resolutionRate;
+  const nextStep = steps.find((step) => !step.done);
+  const cta = !setupDone && nextStep
+    ? { label: "Continue setup", to: nextStep.to, add: false }
+    : waiting > 0
+      ? { label: "Open inbox", to: "/app/inbox", add: false }
+      : firstBotId
+        ? { label: "Add source", to: `/app/bots/${firstBotId}/sources/new`, add: true }
+        : { label: "Create a bot", to: "/app/bots", add: true };
+
+  const summaryRows = [
+    { label: "Resolved by Parley", value: `${overview.resolvedByBot} of ${overview.conversations}` },
+    { label: "Handed to you", value: String(overview.handoffs) },
+    { label: "Unanswered", value: String(overview.unanswered) },
+    { label: "Average first response", value: formatDuration(overview.avgFirstResponseMs) },
+    {
+      label: "Estimated missed",
+      value: overview.avgOrderValueKobo === null ? "—" : formatNairaCompact(overview.estMissedKobo),
+    },
+  ];
+
+  const barData = overview.series.map((point) => ({
+    label: shortDay(point.day),
+    conversations: point.conversations,
+    resolved: point.resolved,
+  }));
+  const topQuestions = overview.topQuestions.slice(0, 5);
+  const totalChannels = overview.channelSplit.reduce((sum, c) => sum + c.count, 0);
 
   return (
     <Stagger className="flex flex-col gap-5" gap={0.05}>
       <Reveal className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[32px] leading-[38px] font-light tracking-[-0.03em]">
+          <h1 className="text-[32px] leading-[38px] font-semibold tracking-[-0.03em] md:text-[34px] md:leading-[40px]">
             {greetingWord(hour)}, {name}
           </h1>
           <p className="mt-1 text-[14px] text-[var(--text-3)]">Here is how {current.workspace.name} is doing.</p>
         </div>
-        <Segmented options={RANGES} value={range} onChange={setRange} label="Date range" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented options={RANGES} value={range} onChange={setRange} label="Date range" />
+          <Button size="md" onClick={() => navigate(cta.to)}>
+            {cta.add && <Plus size={16} aria-hidden="true" />}
+            {cta.label}
+          </Button>
+        </div>
       </Reveal>
 
       {!setupDone && (
         <Reveal>
-          <Card className="p-4">
+          <Card className="p-[18px] md:p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">Set up {current.workspace.name}</h2>
               <span className="text-[12px] text-[var(--text-3)]">
@@ -253,7 +300,7 @@ export function Overview() {
             icon={Hourglass}
             tone={waiting > 0 ? "warn" : "neutral"}
             value={waiting}
-            caption={waiting > 0 ? "handoffs and open questions" : "all clear"}
+            caption={waiting > 0 ? "waiting for a reply now" : "all clear"}
           />
         </Reveal>
         <Reveal>
@@ -272,39 +319,10 @@ export function Overview() {
         </Reveal>
       </div>
 
-      <Reveal>
-        <Card className="p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">Conversations over time</h2>
-            <span className="flex items-center gap-3 text-[12px] text-[var(--text-3)]">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[var(--ink)]" aria-hidden="true" />
-                Conversations
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-[var(--ok)]" aria-hidden="true" />
-                Resolved by Parley
-              </span>
-            </span>
-          </div>
-          {fresh ? (
-            <div className="mt-4 flex h-48 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)]">
-              <p className="px-4 text-center text-[14px] text-[var(--text-3)]">
-                Conversations will appear here once your widget or WhatsApp is live.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-3">
-              <NivoTrendChart data={chartData} height={240} />
-            </div>
-          )}
-        </Card>
-      </Reveal>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Reveal>
-          <Card className="h-full p-4">
-            <CardTitle to="/app/inbox" action="Open inbox">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Reveal className="lg:col-span-7">
+          <Card className="h-full p-[18px] md:p-6">
+            <CardTitle to="/app/inbox" action="Open inbox" note={waiting > 0 ? `${waiting} waiting` : undefined}>
               Needs you
             </CardTitle>
             {waiting === 0 ? (
@@ -357,8 +375,59 @@ export function Overview() {
           </Card>
         </Reveal>
 
-        <Reveal>
-          <Card className="h-full p-4">
+        <Reveal className="lg:col-span-5">
+          <Card className="h-full p-[18px] md:p-6">
+            <CardTitle note={`last ${range} days`}>Summary</CardTitle>
+            <dl className="m-0 mt-2 flex flex-col p-0">
+              {summaryRows.map((row, index) => (
+                <div
+                  key={row.label}
+                  className={cn(
+                    "flex items-baseline justify-between gap-3 py-2.5",
+                    index > 0 && "border-t border-[var(--hairline)]",
+                  )}
+                >
+                  <dt className="text-[14px] text-[var(--text-2)]">{row.label}</dt>
+                  <dd className="tabular m-0 text-[15px] font-medium text-[var(--text-1)]">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        </Reveal>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Reveal className="lg:col-span-7">
+          <Card className="flex h-full flex-col p-[18px] md:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">Conversations over time</h2>
+              <span className="flex items-center gap-3 text-[12px] text-[var(--text-3)]">
+                <span className="flex items-center gap-1.5">
+                  <span className="hatch h-2.5 w-2.5 rounded-[3px]" aria-hidden="true" />
+                  Conversations
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[3px] bg-[var(--ink)]" aria-hidden="true" />
+                  Resolved by Parley
+                </span>
+              </span>
+            </div>
+            {fresh ? (
+              <div className="mt-4 flex min-h-[260px] flex-1 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)]">
+                <p className="px-4 text-center text-[14px] text-[var(--text-3)]">
+                  Conversations will appear here once your widget or WhatsApp is live.
+                </p>
+              </div>
+            ) : (
+              <div className="mt-3 min-h-[260px] flex-1">
+                <TrendBars data={barData} />
+              </div>
+            )}
+          </Card>
+        </Reveal>
+
+        <Reveal className="lg:col-span-5">
+          <Card className="h-full p-[18px] md:p-6">
             <CardTitle to="/app/activity" action="Open ledger">
               Recent activity
             </CardTitle>
@@ -383,6 +452,79 @@ export function Overview() {
                   );
                 })}
               </ul>
+            )}
+          </Card>
+        </Reveal>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Reveal className="lg:col-span-7">
+          <Card className="h-full p-[18px] md:p-6">
+            <CardTitle to="/app/insights" action="Open insights">
+              Top questions
+            </CardTitle>
+            {topQuestions.length === 0 ? (
+              <p className="mt-3 text-[14px] text-[var(--text-3)]">
+                Questions appear once customers start chatting on your widget or WhatsApp.
+              </p>
+            ) : (
+              <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0">
+                {topQuestions.map((q) => (
+                  <li key={q.question}>
+                    <Link
+                      to={q.unanswered > 0 ? "/app/unanswered" : "/app/insights"}
+                      className="flex items-center gap-3 rounded-[var(--r-sm)] px-2 py-2 no-underline transition-colors hover:bg-[var(--bg-surface-2)]"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--text-1)]">{q.question}</span>
+                      <span className="tabular shrink-0 rounded-full bg-[var(--bg-surface-2)] px-2 py-0.5 text-[12px] text-[var(--text-2)]">
+                        {q.count} {q.count === 1 ? "time" : "times"}
+                      </span>
+                      <ArrowRight size={14} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </Reveal>
+
+        <Reveal className="lg:col-span-5">
+          <Card className="h-full p-[18px] md:p-6">
+            <CardTitle to="/app/insights" action="Open insights">
+              Channels
+            </CardTitle>
+            {overview.channelSplit.length === 0 ? (
+              <p className="mt-3 text-[14px] text-[var(--text-3)]">Channels appear when conversations arrive.</p>
+            ) : (
+              <div className="mt-3 flex items-center gap-4">
+                <Donut size={132} segments={overview.channelSplit.map((c, i) => ({
+                  name: channelLabel(c.channel),
+                  value: c.count,
+                  fill: CHANNEL_FILLS[i % CHANNEL_FILLS.length],
+                }))}>
+                  <span className="tabular text-[26px] leading-7 font-light tracking-[-0.03em]">{totalChannels}</span>
+                </Donut>
+                <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-2 p-0">
+                  {overview.channelSplit.map((c, i) => {
+                    const fill = CHANNEL_FILLS[i % CHANNEL_FILLS.length];
+                    return (
+                      <li key={c.channel} className="flex items-center justify-between gap-2 text-[13px]">
+                        <span className="flex min-w-0 items-center gap-2 text-[var(--text-2)]">
+                          <span
+                            className={cn("h-2.5 w-2.5 shrink-0 rounded-[3px]", fill === "hatch" && "hatch")}
+                            style={fill === "hatch" ? undefined : { background: fill }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{channelLabel(c.channel)}</span>
+                        </span>
+                        <span className="tabular shrink-0 text-[var(--text-1)]">
+                          {c.count} · {Math.round(c.share * 100)}%
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
           </Card>
         </Reveal>

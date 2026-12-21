@@ -13,6 +13,7 @@ import {
   Camera as CameraIcon,
   ChartLine as ChartLineIcon,
   Check as CheckIcon,
+  ChevronRight as ChevronRightIcon,
   ChevronsUpDown as ChevronsUpDownIcon,
   ChevronsLeft as ChevronsLeftIcon,
   ChevronsRight as ChevronsRightIcon,
@@ -55,6 +56,7 @@ import {
   TrendingUp as TrendingUpIcon,
   Upload as UploadIcon,
   Users as UsersIcon,
+  UserCircle as UserCircleIcon,
   Wallet as WalletIcon,
   Zap as ZapIcon,
   Clock as ClockIcon,
@@ -85,6 +87,7 @@ export const Bell = wrap(BellIcon, "Bell");
 export const Bot = wrap(BotIcon, "Bot");
 export const Check = wrap(CheckIcon, "Check");
 export const ChevronsUpDown = wrap(ChevronsUpDownIcon, "ChevronsUpDown");
+export const ChevronRight = wrap(ChevronRightIcon, "ChevronRight");
 export const ChevronsLeft = wrap(ChevronsLeftIcon, "ChevronsLeft");
 export const ChevronsRight = wrap(ChevronsRightIcon, "ChevronsRight");
 export const Circle = wrap(CircleIcon, "Circle");
@@ -118,6 +121,7 @@ export const Trash2 = wrap(Trash2Icon, "Trash2");
 export const TrendingUp = wrap(TrendingUpIcon, "TrendingUp");
 export const Upload = wrap(UploadIcon, "Upload");
 export const Users = wrap(UsersIcon, "Users");
+export const UserCircle = wrap(UserCircleIcon, "UserCircle");
 export const X = wrap(CloseIcon, "X");
 
 export const ArrowUpRight = wrap(ArrowUpRightIcon, "ArrowUpRight");

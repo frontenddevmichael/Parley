@@ -1,5 +1,5 @@
 import { v } from "convex/values";
-import { getAuthUserId } from "@convex-dev/auth/server";
+import { getAuthUserId } from "./lib/identity";
 import { action, query } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { requireMember } from "./lib/authz";

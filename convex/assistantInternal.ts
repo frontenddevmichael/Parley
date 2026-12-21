@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
 import { requireMemberForUser } from "./lib/authz";
 
 export const workspaceBasic = internalQuery({
@@ -143,6 +144,7 @@ export const saveMessage = internalMutation({
   args: {
     workspaceId: v.id("workspaces"),
     userId: v.id("users"),
+    threadId: v.optional(v.id("assistantThreads")),
     role: v.union(v.literal("user"), v.literal("assistant")),
     content: v.string(),
     pendingAction: v.optional(
@@ -155,13 +157,67 @@ export const saveMessage = internalMutation({
     ),
   },
   handler: async (ctx, args) => {
-    return await ctx.db.insert("assistantMessages", {
+    const messageId = await ctx.db.insert("assistantMessages", {
       workspaceId: args.workspaceId,
       userId: args.userId,
+      ...(args.threadId ? { threadId: args.threadId } : {}),
       role: args.role,
       content: args.content,
       ...(args.pendingAction ? { pendingAction: args.pendingAction } : {}),
     });
+    if (args.threadId) {
+      await ctx.db.patch(args.threadId, { updatedAt: Date.now() });
+    }
+    return messageId;
+  },
+});
+
+/**
+ * Returns the thread an ask belongs to: the given one when it belongs to the
+ * user, else the newest one, else a fresh one titled from the first message.
+ */
+export const ensureThread = internalMutation({
+  args: {
+    workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
+    threadId: v.optional(v.id("assistantThreads")),
+    firstMessage: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const title = args.firstMessage.trim().slice(0, 60) || "New chat";
+    let threadId: Id<"assistantThreads"> | null = null;
+    if (args.threadId) {
+      const given = await ctx.db.get(args.threadId);
+      if (given && given.userId === args.userId && given.workspaceId === args.workspaceId) threadId = given._id;
+    }
+    if (!threadId) {
+      const latest = await ctx.db
+        .query("assistantThreads")
+        .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", args.userId))
+        .order("desc")
+        .first();
+      threadId = latest?._id ?? null;
+    }
+    if (threadId) {
+      const row = await ctx.db.get(threadId);
+      if (row?.title === "New chat") await ctx.db.patch(threadId, { title, updatedAt: Date.now() });
+      return threadId;
+    }
+    return await ctx.db.insert("assistantThreads", {
+      workspaceId: args.workspaceId,
+      userId: args.userId,
+      title,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Light authz for actions (they have no db): throws unless the user is an editor. */
+export const authorizeEditor = internalQuery({
+  args: { workspaceId: v.id("workspaces"), userId: v.id("users") },
+  handler: async (ctx, args) => {
+    const membership = await requireMemberForUser(ctx, args.workspaceId, args.userId, "editor");
+    return membership.role;
   },
 });
 

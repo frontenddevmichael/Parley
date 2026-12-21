@@ -12,7 +12,8 @@ import { Donut, HoursBars, TrendChart } from "@/components/charts/ChartKit";
 import { Reveal, Stagger } from "@/components/motion/Reveal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatNaira, formatNairaCompact } from "@/lib/format";
+import { formatDuration, formatNaira, formatNairaCompact } from "@/lib/format";
+import { CHANNEL_FILLS, channelLabel } from "@/lib/channels";
 
 type RangeDays = 7 | 30 | 90;
 const RANGE_OPTIONS = [
@@ -24,14 +25,6 @@ const RANGE_OPTIONS = [
 function shortDay(day: string): string {
   const [, m, d] = day.split("-").map(Number);
   return `${d}/${m}`;
-}
-
-function formatDuration(ms: number | null): string {
-  if (ms === null) return "—";
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  const mins = Math.floor(ms / 60_000);
-  return `${mins}m ${Math.round((ms % 60_000) / 1000)}s`;
 }
 
 function Method({ text }: { text: string }) {
@@ -57,13 +50,6 @@ function Method({ text }: { text: string }) {
       )}
     </span>
   );
-}
-
-function channelLabel(channel: string): string {
-  if (channel === "widget") return "Website widget";
-  if (channel === "whatsapp") return "WhatsApp";
-  if (channel === "instagram") return "Instagram";
-  return channel;
 }
 
 export function Insights() {
@@ -128,7 +114,6 @@ export function Insights() {
   };
 
   const rate = data.resolutionRate;
-  const channelFills = ["var(--ink)", "var(--info)", "hatch", "var(--text-3)"];
   const channelIcon = (channel: string) => (channel === "whatsapp" ? MessageCircle : channel === "instagram" ? Instagram : Globe);
 
   return (
@@ -224,7 +209,6 @@ export function Insights() {
             icon={ChatsCircle}
             value={data.conversations}
             caption="Live customer chats, not sandbox tests"
-            spark={fresh ? undefined : { data: chartData, dataKey: "conversations" }}
           />
         </Reveal>
         <Reveal>
@@ -235,7 +219,6 @@ export function Insights() {
             value={rate === null ? "—" : Math.round(rate * 100)}
             suffix={rate === null ? undefined : "%"}
             caption="Resolved by Parley without handoff"
-            spark={fresh ? undefined : { data: chartData, dataKey: "resolved" }}
           />
         </Reveal>
         <Reveal>
@@ -320,7 +303,7 @@ export function Insights() {
                     segments={data.channelSplit.map((c, i) => ({
                       name: channelLabel(c.channel),
                       value: c.count,
-                      fill: channelFills[i % channelFills.length],
+                      fill: CHANNEL_FILLS[i % CHANNEL_FILLS.length],
                     }))}
                   >
                     <span className="tabular text-[26px] leading-7 font-light tracking-[-0.03em]">
@@ -331,7 +314,7 @@ export function Insights() {
                 <ul className="m-0 mt-3 flex list-none flex-col gap-1.5 p-0">
                   {data.channelSplit.map((c, i) => {
                     const Icon = channelIcon(c.channel);
-                    const fill = channelFills[i % channelFills.length];
+                    const fill = CHANNEL_FILLS[i % CHANNEL_FILLS.length];
                     return (
                       <li key={c.channel} className="flex items-center justify-between gap-2 text-[12px]">
                         <span className="flex items-center gap-2 text-[var(--text-2)]">

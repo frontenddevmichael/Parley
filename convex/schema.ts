@@ -25,6 +25,15 @@ export const factCategory = v.union(
 export default defineSchema({
   ...authTables,
 
+  // Convex Auth's users table, extended with the Clerk identity link.
+  users: defineTable({
+    ...authTables.users.validator.fields,
+    clerkId: v.optional(v.string()),
+  })
+    .index("email", ["email"])
+    .index("phone", ["phone"])
+    .index("by_clerk_id", ["clerkId"]),
+
   userProfiles: defineTable({
     userId: v.id("users"),
     defaultWorkspaceId: v.optional(v.id("workspaces")),
@@ -402,9 +411,17 @@ export default defineSchema({
     readAt: v.optional(v.number()),
   }).index("by_user_read", ["userId", "readAt"]),
 
+  assistantThreads: defineTable({
+    workspaceId: v.id("workspaces"),
+    userId: v.id("users"),
+    title: v.string(),
+    updatedAt: v.number(),
+  }).index("by_workspace_user", ["workspaceId", "userId"]),
+
   assistantMessages: defineTable({
     workspaceId: v.id("workspaces"),
     userId: v.id("users"),
+    threadId: v.optional(v.id("assistantThreads")),
     role: v.union(v.literal("user"), v.literal("assistant")),
     content: v.string(),
     pendingAction: v.optional(
@@ -415,7 +432,9 @@ export default defineSchema({
         state: v.union(v.literal("proposed"), v.literal("applied"), v.literal("dismissed")),
       }),
     ),
-  }).index("by_workspace_user", ["workspaceId", "userId"]),
+  })
+    .index("by_workspace_user", ["workspaceId", "userId"])
+    .index("by_thread", ["threadId"]),
 
   usage: defineTable({
     workspaceId: v.id("workspaces"),

@@ -1,12 +1,14 @@
 import { v } from "convex/values";
+import { ConvexError } from "convex/values";
 import { action, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { getAuthUserId } from "@convex-dev/auth/server";
+import { getAuthUserId } from "./lib/identity";
 import { requireBotAccessForUser, requireMember } from "./lib/authz";
 import { complete, AiNotConfiguredError, hasChatProviderKey } from "./lib/ai";
 import { wrapDataBlock } from "./lib/promptWrap";
+import { transcribeAudio } from "./lib/transcribe";
 import { FACT_CATEGORIES, type FactCategory } from "./lib/validators";
 
 const TONES = ["friendly", "professional", "playful", "concise"] as const;
@@ -36,16 +38,68 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
 }
 
+export const threads = query({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    const { userId } = await requireMember(ctx, args.workspaceId, "viewer");
+    const rows = await ctx.db
+      .query("assistantThreads")
+      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", userId))
+      .collect();
+    return rows
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(0, 30)
+      .map((row) => ({ _id: row._id, title: row.title, updatedAt: row.updatedAt }));
+  },
+});
+
+export const newThread = mutation({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    const { userId } = await requireMember(ctx, args.workspaceId, "editor");
+    return await ctx.db.insert("assistantThreads", {
+      workspaceId: args.workspaceId,
+      userId,
+      title: "New chat",
+      updatedAt: Date.now(),
+    });
+  },
+});
+
 export const thread = query({
-  args: { workspaceId: v.id("workspaces"), limit: v.optional(v.number()) },
+  args: {
+    workspaceId: v.id("workspaces"),
+    threadId: v.optional(v.id("assistantThreads")),
+    limit: v.optional(v.number()),
+  },
   handler: async (ctx, args) => {
     const { userId } = await requireMember(ctx, args.workspaceId, "viewer");
     const limit = Math.min(Math.max(args.limit ?? 50, 1), 100);
-    const rows = await ctx.db
-      .query("assistantMessages")
-      .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", userId))
-      .order("desc")
-      .take(limit);
+    let threadId = args.threadId;
+    if (threadId) {
+      const row = await ctx.db.get(threadId);
+      if (!row || row.userId !== userId || row.workspaceId !== args.workspaceId) {
+        throw new ConvexError("Chat not found.");
+      }
+    } else {
+      const latest = await ctx.db
+        .query("assistantThreads")
+        .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", userId))
+        .order("desc")
+        .first();
+      threadId = latest?._id;
+    }
+    const rows = threadId
+      ? await ctx.db
+          .query("assistantMessages")
+          .withIndex("by_thread", (q) => q.eq("threadId", threadId))
+          .order("desc")
+          .take(limit)
+      : await ctx.db
+          .query("assistantMessages")
+          .withIndex("by_workspace_user", (q) => q.eq("workspaceId", args.workspaceId).eq("userId", userId))
+          .order("desc")
+          .take(limit);
     return rows.reverse().map((row) => ({
       _id: row._id,
       role: row.role,
@@ -56,9 +110,37 @@ export const thread = query({
   },
 });
 
+/** Upload URL for a dock voice note; the audio is transcribed then deleted. */
+export const generateVoiceUpload = mutation({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    await requireMember(ctx, args.workspaceId, "editor");
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+export const transcribe = action({
+  args: { workspaceId: v.id("workspaces"), storageId: v.id("_storage") },
+  handler: async (ctx, args): Promise<string> => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Sign in to continue.");
+    await ctx.runQuery(internal.assistantInternal.authorizeEditor, { workspaceId: args.workspaceId, userId });
+    const blob = await ctx.storage.get(args.storageId);
+    if (!blob) throw new Error("That recording is no longer available.");
+    try {
+      return await transcribeAudio({ audio: blob, mime: blob.type });
+    } finally {
+      await ctx.storage.delete(args.storageId);
+    }
+  },
+});
+
 export const ask = action({
-  args: { workspaceId: v.id("workspaces"), message: v.string() },
-  handler: async (ctx, args): Promise<{ messageId: string; answer: string; pendingAction: PendingAction | null }> => {
+  args: { workspaceId: v.id("workspaces"), message: v.string(), threadId: v.optional(v.id("assistantThreads")) },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ messageId: string; answer: string; pendingAction: PendingAction | null; threadId: Id<"assistantThreads"> }> => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Sign in to continue.");
     const message = args.message.trim();
@@ -69,9 +151,16 @@ export const ask = action({
       userId,
       message,
     });
+    const threadId = await ctx.runMutation(internal.assistantInternal.ensureThread, {
+      workspaceId: args.workspaceId,
+      userId,
+      threadId: args.threadId,
+      firstMessage: message,
+    });
     await ctx.runMutation(internal.assistantInternal.saveMessage, {
       workspaceId: args.workspaceId,
       userId,
+      threadId,
       role: "user",
       content: message,
     });
@@ -129,11 +218,12 @@ export const ask = action({
     const messageId = await ctx.runMutation(internal.assistantInternal.saveMessage, {
       workspaceId: args.workspaceId,
       userId,
+      threadId,
       role: "assistant",
       content: parsed.answer.trim(),
       ...(pendingAction ? { pendingAction } : {}),
     });
-    return { messageId, answer: parsed.answer.trim(), pendingAction };
+    return { messageId, answer: parsed.answer.trim(), pendingAction, threadId };
   },
 });
 

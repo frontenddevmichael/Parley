@@ -1,4 +1,4 @@
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useConvexAuth } from "convex/react";
 import { Login } from "./features/auth/Login";
 import { AppShell } from "./app/AppShell";
@@ -20,6 +20,7 @@ import { Team } from "./features/team/Team";
 import { AcceptInvite } from "./features/team/AcceptInvite";
 import { Clients } from "./features/clients/Clients";
 import { Settings } from "./features/settings/Settings";
+import { Profile } from "./features/profile/Profile";
 import { Report } from "./features/report/Report";
 import { Leads } from "./features/leads/Leads";
 import { Inbox } from "./features/inbox/Inbox";
@@ -27,14 +28,13 @@ import { Unanswered } from "./features/unanswered/Unanswered";
 import { WidgetCustomizer } from "./features/widget/WidgetCustomizer";
 import { Channels } from "./features/channels/Channels";
 import { Insights } from "./features/insights/Insights";
-import { Ask } from "./features/ask/Ask";
 import { Ledger } from "./features/activity/Ledger";
 import { DevKit } from "./features/dev/DevKit";
 import { NotFound } from "./app/NotFound";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { Skeleton } from "./components/ui/Skeleton";
-import { useEffect } from "react";
-import { useQuery } from "convex/react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
 
 function ScrollReset() {
@@ -57,6 +57,36 @@ function AuthLoading() {
   );
 }
 
+/**
+ * Links the Clerk identity to a users row (users.syncClerk) before rendering
+ * anything that queries workspace data. Signed-out visitors pass straight
+ * through so the route's own guard can redirect them to /login.
+ */
+function Provisioned({ children }: { children: ReactNode }) {
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const syncClerk = useMutation(api.users.syncClerk);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setReady(false);
+      return;
+    }
+    let cancelled = false;
+    syncClerk({})
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, syncClerk]);
+
+  if (isLoading || (isAuthenticated && !ready)) return <AuthLoading />;
+  return <>{children}</>;
+}
+
 function BotsRoute() {
   const current = useQuery(api.workspaces.current);
   if (current === undefined) return <Skeleton className="h-40 w-full" />;
@@ -70,9 +100,10 @@ export default function App() {
     <ErrorBoundary>
       <ScrollReset />
       <Routes>
+        <Route path="/" element={<Navigate to="/app" replace />} />
         <Route path="/login" element={isLoading ? <AuthLoading /> : <Login />} />
-        <Route path="/onboarding" element={<Onboarding />} />
-        <Route path="/app" element={<AppShell />}>
+        <Route path="/onboarding" element={<Provisioned><Onboarding /></Provisioned>} />
+        <Route path="/app" element={<Provisioned><AppShell /></Provisioned>}>
           <Route index element={<Overview />} />
           <Route path="bots" element={<BotsRoute />} />
           <Route path="templates" element={<TemplateGallery />} />
@@ -96,12 +127,13 @@ export default function App() {
           <Route path="team" element={<Team />} />
           <Route path="clients" element={<Clients />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="profile" element={<Profile />} />
           <Route path="leads" element={<Leads />} />
-          <Route path="ask" element={<Ask />} />
+          <Route path="ask" element={<Navigate to="/app" replace />} />
           <Route path="activity" element={<Ledger />} />
         </Route>
         <Route path="/app/bots/:botId/review" element={<ReviewDeck />} />
-        <Route path="/invite/:token" element={<AcceptInvite />} />
+        <Route path="/invite/:token" element={<Provisioned><AcceptInvite /></Provisioned>} />
         <Route path="/r/:token" element={<Report />} />
         <Route path="/dev/kit" element={import.meta.env.DEV ? <DevKit /> : <NotFound />} />
         <Route path="*" element={<NotFound />} />
