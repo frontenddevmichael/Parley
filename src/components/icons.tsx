@@ -39,6 +39,7 @@ import {
   MessageSquare as MessageSquareIcon,
   Microphone as MicrophoneIcon,
   Monitor as MonitorIcon,
+  Package as PackageIcon,
   Moon as MoonIcon,
   MoreHorizontal as MoreHorizontalIcon,
   Plus as PlusIcon,
@@ -137,6 +138,7 @@ export const Hourglass = wrap(HourglassIcon, "Hourglass");
 export const Lightning = wrap(ZapIcon, "Lightning");
 export const ListChecks = wrap(ListChecksIcon, "ListChecks");
 export const Microphone = wrap(MicrophoneIcon, "Microphone");
+export const Package = wrap(PackageIcon, "Package");
 export const Plugs = wrap(PlugIcon, "Plugs");
 export const Rocket = wrap(RocketIcon, "Rocket");
 export const SealCheck = wrap(BadgeCheckIcon, "SealCheck");

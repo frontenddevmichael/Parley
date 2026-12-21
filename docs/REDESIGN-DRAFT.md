@@ -2,7 +2,7 @@
 
 A draft, not yet built. Scope: Billing, Team, Clients, Templates, every bot feature except Knowledge (Interview, Sandbox, Review, Personality, Rules, Catalog, Widget, Channels), the top-nav screens except Overview (Inbox, Unanswered, Insights) and the notifications popover.
 
-**Status:** P0 and most of P1 are implemented (P0: Review inside the shell, Channels copy, Inbox single empty state, Billing consolidated current plan, notifications popover anchored with motion and an empty state. P1: Templates search + compact cards + one create action, Rules hours disclosure with a weekday shortcut, Personality sample-reply preview + segmented proactivity. Sandbox was reviewed and already has the inspector and test-case panel this draft asks for, so it was left as is). P2 remains proposals.
+**Status:** P0 and P1 are implemented, and P2 is partly done (Catalog's duplicate CTA removed and its empty state compacted; Clients copy shortened). Still open from P2: Insights reordering, the Widget interactive preview, the Interview transcript, and the Team polish.
 
 Rules applied throughout: **HCI best practices** (recognition over recall, visible system status, one primary action per region, forgiving errors, keyboard paths), **visuals over text** (meters, chips, icons, previews instead of paragraphs), **minimal but not under-telling** (every removed word is replaced by a visual or a tooltip that still explains), **compact but not choked** (one idea per card, 14px body, 12px captions, 24px card gaps).
 

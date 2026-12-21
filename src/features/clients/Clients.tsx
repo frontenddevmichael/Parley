@@ -161,9 +161,7 @@ export function Clients() {
           </span>
           <p className="text-[15px] font-medium">This is a business workspace</p>
           <p className="max-w-[420px] text-[13px] leading-5 text-[var(--text-2)]">
-            Client workspaces live in an agency workspace. Create one to add clients, switch into
-            their workspaces and keep their bots separate. You can switch back at any time from the
-            workspace menu.
+            Clients live in an agency workspace, each with their own bots. You can switch back at any time.
           </p>
           {data.role === "owner" || data.role === "admin" ? (
             <Button

@@ -7,7 +7,7 @@ import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatNaira } from "@/lib/format";
-import { ArrowLeft, Check, Plus, Trash2, Upload, X } from "@/components/icons";
+import { ArrowLeft, Check, Package, Plus, Trash2, Upload, X } from "@/components/icons";
 
 type ProductRow = {
   _id: string;
@@ -169,7 +169,7 @@ export function Catalog() {
             <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Catalog</h1>
           </div>
         </div>
-        {canEdit && !draft && (
+        {canEdit && !draft && products.length > 0 && (
           <Button size="sm" onClick={() => { setError(null); setDraft({ ...EMPTY_DRAFT }); }}>
             <Plus size={16} aria-hidden="true" />
             Add product
@@ -299,10 +299,12 @@ export function Catalog() {
       <section className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]">
         {products.length === 0 ? (
           <div className="flex flex-col items-start gap-2 p-6">
+            <span className="flex h-10 w-10 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)] text-[var(--text-3)]">
+              <Package size={20} aria-hidden="true" />
+            </span>
             <h2 className="text-[16px] font-semibold">No products yet</h2>
-            <p className="max-w-md text-[14px] leading-6 text-[var(--text-3)]">
-              Add products with their prices and availability. Parley saves each one as a confirmed fact so it can answer
-              price and stock questions.
+            <p className="text-[13px] leading-5 text-[var(--text-3)]">
+              Products become confirmed facts, so Parley can answer price and stock questions.
             </p>
             {canEdit && (
               <Button size="sm" className="mt-2" onClick={() => setDraft({ ...EMPTY_DRAFT })}>
