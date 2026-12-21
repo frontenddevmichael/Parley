@@ -201,6 +201,9 @@ One or two lines per non-trivial choice: decision, then reason.
 - **Ask Parley is a dock, not a page** (human instruction): a collapsible bottom-right window in the app shell, opened from the header tab, the mobile Ask tab and the command palette. `/app/ask` redirects to `/app` so old links still work. It reuses the existing `assistant.*` functions; no backend change.
 - **`--sh-dock` is the single elevation token for floating surfaces**; the rest of the design system stays shadow-free, and there are no stacked shadows.
 
+## 2026-12-21, Generated avatars
+- **`boring-avatars` 2.0.4 (MIT) is the avatar library**: 28 KB, React-first, deterministic SVG from a name, no network call. A thin `src/components/ui/Avatar.tsx` pins the Parley monochrome palette (one per theme) so avatars read the same in light and dark, and is used on template cards, team members, the sidebar account card and the header account button. Real user images (Clerk `imageUrl`) can replace it later without changing call sites.
+
 ## 2026-12-21, Clerk identity (migration off Convex Auth)
 - **Clerk identities map onto the existing `users` rows**, not new ones: `clerkId` is an optional field with a `by_clerk_id` index, and a first sign-in links by verified email when the clerkId is not stored yet. Workspaces, memberships and profiles keep their `users._id`, so nobody loses their workspace. Full plan: `docs/CLERK-MIGRATION.md`.
 - **The issuer decides which provider an identity belongs to.** `convex/lib/identity.ts` checks `identity.issuer` against `CLERK_JWT_ISSUER_DOMAIN` before treating a token as Clerk; otherwise it defers to Convex Auth. Convex Auth's `getAuthUserId` parses `issuer|subject` from any token, so without this check a Clerk subject (`user_...`) was returned as a Convex users Id and `db.get` failed with "ID wasn't valid base32".

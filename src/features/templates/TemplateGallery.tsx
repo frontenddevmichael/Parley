@@ -7,7 +7,8 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
-import { ArrowLeft, Bot, LayoutGrid } from "@/components/icons";
+import { Avatar } from "@/components/ui/Avatar";
+import { ArrowLeft, LayoutGrid } from "@/components/icons";
 
 const CATEGORY_LABELS: Record<string, string> = {
   pricing: "Pricing",
@@ -166,9 +167,7 @@ export function TemplateGallery() {
                   <div className="pointer-events-none relative z-10 flex flex-col gap-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="flex h-9 w-9 items-center justify-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] text-[var(--text-2)]">
-                          <Bot size={18} strokeWidth={1.5} aria-hidden="true" />
-                        </span>
+                        <Avatar name={template.name} size={36} />
                         <h2 className="text-[16px] font-semibold tracking-[-0.01em]">{template.name}</h2>
                       </div>
                       {isSelected && <span className="text-[11px] font-medium text-[var(--text-2)]">Selected</span>}

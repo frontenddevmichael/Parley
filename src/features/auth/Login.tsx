@@ -3,10 +3,13 @@ import { SignIn } from "@clerk/react";
 import { useConvexAuth } from "convex/react";
 import { Logo } from "@/components/ui/Logo";
 import { BlurFade } from "@/components/motion/Reveal";
+import { useTheme } from "@/lib/theme";
+import { clerkVariables } from "@/lib/clerkAppearance";
 
 /** Sign-in screen. Clerk owns the form; the shell keeps the Parley framing. */
 export function Login() {
   const { isAuthenticated } = useConvexAuth();
+  const { resolved } = useTheme();
 
   if (isAuthenticated) return <Navigate to="/app" replace />;
 
@@ -18,7 +21,10 @@ export function Login() {
       </div>
       <SignIn
         routing="hash"
-        appearance={{ elements: { socialButtons: { display: "none" }, dividerRow: { display: "none" } } }}
+        appearance={{
+          variables: clerkVariables(resolved),
+          elements: { socialButtons: { display: "none" }, dividerRow: { display: "none" } },
+        }}
       />
       <p className="mt-5 max-w-[400px] text-center text-[12px] leading-4 text-[var(--text-3)]">
         By continuing you agree to keep customer conversations private.

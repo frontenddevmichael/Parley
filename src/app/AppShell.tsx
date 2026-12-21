@@ -37,6 +37,7 @@ import {
 } from "@/components/icons";
 import { BlurFade, Reveal, Stagger } from "@/components/motion/Reveal";
 import { Logo } from "@/components/ui/Logo";
+import { Avatar } from "@/components/ui/Avatar";
 import { AskDock } from "@/features/ask/AskDock";
 import { Link } from "react-router-dom";
 import { api } from "../../convex/_generated/api";
@@ -120,12 +121,6 @@ function TabLink({ item, active, count = 0 }: { item: NavItem; active: boolean; 
       )}
     </Link>
   );
-}
-
-function initials(name: string | null | undefined): string {
-  if (!name) return "P";
-  const parts = name.trim().split(/\s+/);
-  return (parts[0]?.[0] ?? "P") + (parts[1]?.[0] ?? "").toUpperCase();
 }
 
 export function AppShell() {
@@ -509,12 +504,7 @@ export function AppShell() {
                 sidebarCollapsed && "justify-center px-1.5",
               )}
             >
-            <span
-              aria-hidden="true"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[12px] font-medium text-[var(--text-2)]"
-            >
-              {initials(me?.name)}
-            </span>
+            <Avatar name={me?.name ?? "Parley"} size={32} variant="beam" />
             {labelsVisible && (
               <>
                 <span className="min-w-0 flex-1">
@@ -640,9 +630,9 @@ export function AppShell() {
                     aria-expanded={userMenuOpen}
                     aria-haspopup="menu"
                     aria-label={me?.name ? `Account menu for ${me.name}` : "Account menu"}
-                    className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 bg-[var(--bg-surface-2)] text-[12px] font-medium text-[var(--text-2)] hover:text-[var(--text-1)]"
+                    className="flex h-8 w-8 cursor-pointer items-center justify-center overflow-hidden rounded-full border-0 bg-[var(--bg-surface-2)] p-0 hover:text-[var(--text-1)]"
                   >
-                    {initials(me?.name)}
+                    <Avatar name={me?.name ?? "Parley"} size={32} variant="beam" />
                   </button>
                   {userMenuOpen && (
                     <div role="menu" className="absolute right-0 top-full z-30 mt-2 w-56 rounded-[var(--r-md)] bg-[var(--bg-surface)] p-2 shadow-[var(--sh-2)]">

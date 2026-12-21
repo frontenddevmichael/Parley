@@ -112,6 +112,11 @@ try {
   await page.waitForTimeout(1200);
   await page.screenshot({ path: `${OUT}/05-ask-dock-dark.png` });
 
+  await page.goto(`${BASE}/app/profile`, { waitUntil: "domcontentloaded" });
+  await page.locator("aside").first().waitFor({ timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: `${OUT}/10-profile-dark.png` });
+
   await page.evaluate(() => localStorage.setItem("parley.theme", "light"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
@@ -121,19 +126,28 @@ try {
   await page.screenshot({ path: `${OUT}/06-ask-dock-mobile.png` });
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  // Bot timeline: create a bot through the real onboarding flow, then capture the sidebar.
-  await page.goto(`${BASE}/onboarding`, { waitUntil: "domcontentloaded" });
-  await page.waitForTimeout(1800);
-  await page.getByPlaceholder("Maison Ola").fill("Parley QA Bot");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.waitForTimeout(500);
-  await page.getByRole("button", { name: /Just ask me questions/ }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.waitForTimeout(500);
-  await page.getByRole("button", { name: "Create bot" }).click();
-  await page.waitForTimeout(3500);
+  // Bot timeline: reuse the existing bot, creating one through onboarding only when none exists.
+  await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(2000);
+  if ((await page.locator('aside a[href^="/app/bots/"]').count()) === 0) {
+    await page.goto(`${BASE}/onboarding`, { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(1800);
+    await page.getByPlaceholder("Maison Ola").fill("Parley QA Bot");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: /Just ask me questions/ }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: "Create bot" }).click();
+    await page.waitForTimeout(3500);
+    await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(2000);
+  }
+  const botHref = await page.locator('aside a[href^="/app/bots/"]').first().getAttribute("href");
+  await page.goto(`${BASE}${botHref}`, { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(2000);
   await page.screenshot({ path: `${OUT}/07-bot-timeline.png` });
-  console.log("after bot creation:", page.url());
+  console.log("bot timeline:", page.url());
 
   // Mid-motion: capture the route blur-fade shortly after navigating.
   await page.getByRole("link", { name: /Inbox/ }).first().click();

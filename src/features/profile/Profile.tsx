@@ -1,6 +1,8 @@
 import { UserProfile } from "@clerk/react";
 import { useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import { useTheme } from "@/lib/theme";
+import { clerkVariables } from "@/lib/clerkAppearance";
 
 function initials(name: string | null | undefined): string {
   if (!name) return "P";
@@ -11,6 +13,7 @@ function initials(name: string | null | undefined): string {
 /** Account page: identity summary plus Clerk's profile, security and session management. */
 export function Profile() {
   const me = useQuery(api.users.me);
+  const { resolved } = useTheme();
 
   return (
     <div className="flex flex-col gap-6">
@@ -34,7 +37,7 @@ export function Profile() {
         </div>
       </div>
 
-      <UserProfile routing="hash" />
+      <UserProfile routing="hash" appearance={{ variables: clerkVariables(resolved) }} />
     </div>
   );
 }

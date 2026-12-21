@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Avatar } from "@/components/ui/Avatar";
 import { Users } from "@/components/icons";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
@@ -22,12 +23,6 @@ function formatDate(timestampMs: number): string {
     month: "short",
     year: "numeric",
   });
-}
-
-function initials(name: string | null, email: string | null): string {
-  const source = (name ?? email ?? "?").trim();
-  const parts = source.split(/\s+/);
-  return ((parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "")).toUpperCase();
 }
 
 export function Team() {
@@ -269,9 +264,7 @@ export function Team() {
                     className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:gap-4"
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[12px] font-semibold text-[var(--text-2)]">
-                        {initials(member.name, member.email)}
-                      </span>
+                      <Avatar name={member.name ?? member.email ?? member._id} size={36} variant="beam" />
                       <div className="min-w-0">
                         <p className="truncate text-[14px] font-medium">
                           {member.name ?? member.email ?? "Member"}
