@@ -62,6 +62,11 @@ try {
   }
 
   await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+  await shot("overview");
+  await page.goto(`${BASE}/app/bots`, { waitUntil: "domcontentloaded" });
+  await shot("bots");
+
+  await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1500);
   await page.getByRole("button", { name: /Notifications/ }).click();
   await shot("notifications");

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import {
@@ -6,7 +6,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Check,
-  ChatsCircle,
+  ChevronRight,
   CurrencyNgn,
   Flask,
   Hourglass,
@@ -22,7 +22,6 @@ import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Donut, TrendBars } from "@/components/charts/ChartKit";
-import { KpiCard } from "@/components/ui/KpiCard";
 import { Segmented } from "@/components/ui/Segmented";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Reveal, Stagger } from "@/components/motion/Reveal";
@@ -72,6 +71,35 @@ function EstimateInfo({ text }: { text: string }) {
         </span>
       )}
     </span>
+  );
+}
+
+function Stat({
+  icon: Icon,
+  label,
+  value,
+  caption,
+  color,
+}: {
+  icon: typeof Lightning;
+  label: ReactNode;
+  value: string | number;
+  caption: string;
+  color: string;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3.5">
+      <dt className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-[var(--text-2)]">
+        <Icon size={13} style={{ color }} aria-hidden="true" />
+        <span className="truncate">{label}</span>
+      </dt>
+      <dd className="m-0">
+        <span className="tabular block text-[26px] font-medium leading-8 tracking-[-0.02em] text-[var(--text-1)]">
+          {value}
+        </span>
+        <span className="block text-[11px] leading-4 text-[var(--text-3)]">{caption}</span>
+      </dd>
+    </div>
   );
 }
 
@@ -209,7 +237,6 @@ export function Overview() {
     conversations: point.conversations,
     resolved: point.resolved,
   }));
-  const topQuestions = overview.topQuestions.slice(0, 5);
   const totalChannels = overview.channelSplit.reduce((sum, c) => sum + c.count, 0);
 
   return (
@@ -232,90 +259,110 @@ export function Overview() {
 
       {!setupDone && (
         <Reveal>
-          <Card className="p-[18px] md:p-6">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">Set up {current.workspace.name}</h2>
-              <span className="text-[12px] text-[var(--text-3)]">
-                {doneCount} of {steps.length} done
+          <Link
+            to="/app/bots"
+            className="flex items-center gap-3 rounded-[var(--r-md)] bg-[var(--bg-surface)] px-4 py-3 no-underline transition-colors hover:bg-[var(--bg-surface-2)]"
+          >
+            <span
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]"
+              aria-hidden="true"
+            >
+              {nextStep ? (() => { const Icon = nextStep.icon; return <Icon size={14} weight="duotone" />; })() : <Check size={14} />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="truncate text-[13px] font-medium text-[var(--text-1)]">
+                  Finish setting up {current.workspace.name}
+                </span>
+                <span className="tabular shrink-0 text-[11px] text-[var(--text-3)]">
+                  {doneCount}/{steps.length}
+                </span>
               </span>
-            </div>
-            <div className="mt-3 grid grid-cols-4 gap-1.5" aria-hidden="true">
-              {steps.map((s) => (
-                <span key={s.label} className={cn("h-1.5 rounded-full", s.done ? "bg-[var(--ink)]" : "hatch")} />
-              ))}
-            </div>
-            <ol className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {steps.map((step) => {
-                const Icon = step.icon;
-                return (
-                  <li key={step.label}>
-                    <Link
-                      to={step.to}
-                      className="group flex h-full items-start gap-3 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3 no-underline transition-all duration-200 hover:bg-[var(--bg-surface)] hover:shadow-[var(--sh-1)]"
-                    >
-                      <span
-                        className={cn(
-                          "flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--r-xs)]",
-                          step.done ? "bg-[var(--ok-soft)] text-[var(--ok)]" : "bg-[var(--bg-surface)] text-[var(--text-1)] shadow-[var(--sh-btn)]",
-                        )}
-                        aria-hidden="true"
-                      >
-                        {step.done ? <Check size={16} weight="bold" /> : <Icon size={17} weight="duotone" />}
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-[14px] leading-5 font-medium text-[var(--text-1)]">{step.label}</span>
-                        <span className="mt-0.5 block text-[12px] leading-4 text-[var(--text-3)]">{step.hint}</span>
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ol>
-          </Card>
+              <span className="mt-1.5 flex gap-1" aria-hidden="true">
+                {steps.map((s) => (
+                  <span key={s.label} className={cn("h-1 flex-1 rounded-full", s.done ? "bg-[var(--ink)]" : "bg-[var(--bg-surface-2)]")} />
+                ))}
+              </span>
+            </span>
+            <ChevronRight size={14} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
+          </Link>
         </Reveal>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Reveal>
-          <KpiCard
-            label="Conversations"
-            icon={ChatsCircle}
-            value={overview.conversations}
-            caption={`last ${range} days`}
-          />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Reveal className="lg:col-span-7">
+          <Card className="flex h-full flex-col p-[18px] md:p-6">
+            <CardTitle note={`last ${range} days`}>This period</CardTitle>
+            <dl className="m-0 mt-4 grid flex-1 grid-cols-1 gap-3 p-0 sm:grid-cols-3">
+              <Stat
+                icon={Lightning}
+                color="var(--ok)"
+                label="Resolved by Parley"
+                value={rate === null ? "—" : `${Math.round(rate * 100)}%`}
+                caption="without a handoff"
+              />
+              <Stat
+                icon={Hourglass}
+                color="var(--warn)"
+                label="Waiting on you"
+                value={waiting}
+                caption={waiting > 0 ? "for a reply now" : "all clear"}
+              />
+              <Stat
+                icon={CurrencyNgn}
+                color="var(--info)"
+                label={
+                  <>
+                    Revenue recovered
+                    <EstimateInfo text="Estimated from resolved chats marked price check or ready to buy. We multiply those chats by 15% and your average order value. Set your average order value in Insights." />
+                  </>
+                }
+                value={overview.avgOrderValueKobo === null ? "—" : formatNairaCompact(overview.estRecoveredKobo)}
+                caption={overview.avgOrderValueKobo === null ? "set AOV in Insights" : "estimated"}
+              />
+            </dl>
+          </Card>
         </Reveal>
-        <Reveal>
-          <KpiCard
-            label="Resolved by Parley"
-            icon={Lightning}
-            tone="ok"
-            value={rate === null ? "—" : Math.round(rate * 100)}
-            suffix={rate === null ? undefined : "%"}
-            caption="without a handoff"
-          />
-        </Reveal>
-        <Reveal>
-          <KpiCard
-            label="Waiting on you"
-            icon={Hourglass}
-            tone={waiting > 0 ? "warn" : "neutral"}
-            value={waiting}
-            caption={waiting > 0 ? "waiting for a reply now" : "all clear"}
-          />
-        </Reveal>
-        <Reveal>
-          <KpiCard
-            label={
-              <>
-                Revenue recovered
-                <EstimateInfo text="Estimated from resolved chats marked price check or ready to buy. We multiply those chats by 15% and your average order value. Set your average order value in Insights." />
-              </>
-            }
-            icon={CurrencyNgn}
-            tone="info"
-            value={overview.avgOrderValueKobo === null ? "—" : formatNairaCompact(overview.estRecoveredKobo)}
-            caption={overview.avgOrderValueKobo === null ? "Set average order value in Insights" : "estimated"}
-          />
+
+        <Reveal className="lg:col-span-5">
+          <Card className="flex h-full flex-col p-[18px] md:p-6">
+            <CardTitle to="/app/insights" action="Open insights">
+              Channels
+            </CardTitle>
+            {overview.channelSplit.length === 0 ? (
+              <p className="mt-3 text-[14px] text-[var(--text-3)]">Channels appear when conversations arrive.</p>
+            ) : (
+              <div className="mt-3 flex flex-1 items-center gap-4">
+                <Donut size={132} segments={overview.channelSplit.map((c, i) => ({
+                  name: channelLabel(c.channel),
+                  value: c.count,
+                  fill: CHANNEL_FILLS[i % CHANNEL_FILLS.length],
+                }))}>
+                  <span className="tabular text-[26px] leading-7 font-light tracking-[-0.03em]">{totalChannels}</span>
+                </Donut>
+                <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-2 p-0">
+                  {overview.channelSplit.map((c, i) => {
+                    const fill = CHANNEL_FILLS[i % CHANNEL_FILLS.length];
+                    return (
+                      <li key={c.channel} className="flex items-center justify-between gap-2 text-[13px]">
+                        <span className="flex min-w-0 items-center gap-2 text-[var(--text-2)]">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
+                            style={{ background: fill }}
+                            aria-hidden="true"
+                          />
+                          <span className="truncate">{channelLabel(c.channel)}</span>
+                        </span>
+                        <span className="tabular shrink-0 text-[var(--text-1)]">
+                          {c.count} · {Math.round(c.share * 100)}%
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+          </Card>
         </Reveal>
       </div>
 
@@ -457,78 +504,7 @@ export function Overview() {
         </Reveal>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Reveal className="lg:col-span-7">
-          <Card className="h-full p-[18px] md:p-6">
-            <CardTitle to="/app/insights" action="Open insights">
-              Top questions
-            </CardTitle>
-            {topQuestions.length === 0 ? (
-              <p className="mt-3 text-[14px] text-[var(--text-3)]">
-                Questions appear once customers start chatting on your widget or WhatsApp.
-              </p>
-            ) : (
-              <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0">
-                {topQuestions.map((q) => (
-                  <li key={q.question}>
-                    <Link
-                      to={q.unanswered > 0 ? "/app/unanswered" : "/app/insights"}
-                      className="flex items-center gap-3 rounded-[var(--r-sm)] px-2 py-2 no-underline transition-colors hover:bg-[var(--bg-surface-2)]"
-                    >
-                      <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--text-1)]">{q.question}</span>
-                      <span className="tabular shrink-0 rounded-full bg-[var(--bg-surface-2)] px-2 py-0.5 text-[12px] text-[var(--text-2)]">
-                        {q.count} {q.count === 1 ? "time" : "times"}
-                      </span>
-                      <ArrowRight size={14} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </Reveal>
 
-        <Reveal className="lg:col-span-5">
-          <Card className="h-full p-[18px] md:p-6">
-            <CardTitle to="/app/insights" action="Open insights">
-              Channels
-            </CardTitle>
-            {overview.channelSplit.length === 0 ? (
-              <p className="mt-3 text-[14px] text-[var(--text-3)]">Channels appear when conversations arrive.</p>
-            ) : (
-              <div className="mt-3 flex items-center gap-4">
-                <Donut size={132} segments={overview.channelSplit.map((c, i) => ({
-                  name: channelLabel(c.channel),
-                  value: c.count,
-                  fill: CHANNEL_FILLS[i % CHANNEL_FILLS.length],
-                }))}>
-                  <span className="tabular text-[26px] leading-7 font-light tracking-[-0.03em]">{totalChannels}</span>
-                </Donut>
-                <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-2 p-0">
-                  {overview.channelSplit.map((c, i) => {
-                    const fill = CHANNEL_FILLS[i % CHANNEL_FILLS.length];
-                    return (
-                      <li key={c.channel} className="flex items-center justify-between gap-2 text-[13px]">
-                        <span className="flex min-w-0 items-center gap-2 text-[var(--text-2)]">
-                          <span
-                            className={cn("h-2.5 w-2.5 shrink-0 rounded-[3px]", fill === "hatch" && "hatch")}
-                            style={fill === "hatch" ? undefined : { background: fill }}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{channelLabel(c.channel)}</span>
-                        </span>
-                        <span className="tabular shrink-0 text-[var(--text-1)]">
-                          {c.count} · {Math.round(c.share * 100)}%
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </Card>
-        </Reveal>
-      </div>
     </Stagger>
   );
 }
