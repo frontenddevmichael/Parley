@@ -21,7 +21,7 @@ import {
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Donut, TrendBars } from "@/components/charts/ChartKit";
+import { Donut } from "@/components/charts/ChartKit";
 import { Segmented } from "@/components/ui/Segmented";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Reveal, Stagger } from "@/components/motion/Reveal";
@@ -42,11 +42,6 @@ function greetingWord(hour: number): string {
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
   return "Good evening";
-}
-
-function shortDay(day: string): string {
-  const [, m, d] = day.split("-").map(Number);
-  return `${d}/${m}`;
 }
 
 function EstimateInfo({ text }: { text: string }) {
@@ -210,7 +205,6 @@ export function Overview() {
   const doneCount = steps.filter((s) => s.done).length;
   const unresolved = unanswered ?? [];
   const waiting = (needsCount ?? 0) + (openQuestions ?? 0);
-  const fresh = (overview.conversations ?? 0) === 0;
   const rate = overview.resolutionRate;
   const nextStep = steps.find((step) => !step.done);
   const cta = !setupDone && nextStep
@@ -232,11 +226,6 @@ export function Overview() {
     },
   ];
 
-  const barData = overview.series.map((point) => ({
-    label: shortDay(point.day),
-    conversations: point.conversations,
-    resolved: point.resolved,
-  }));
   const totalChannels = overview.channelSplit.reduce((sum, c) => sum + c.count, 0);
 
   return (
@@ -290,7 +279,7 @@ export function Overview() {
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Reveal className="lg:col-span-7">
+        <Reveal className="lg:col-span-12">
           <Card className="flex h-full flex-col p-[18px] md:p-6">
             <CardTitle note={`last ${range} days`}>This period</CardTitle>
             <dl className="m-0 mt-4 grid flex-1 grid-cols-1 gap-3 p-0 sm:grid-cols-3">
@@ -324,46 +313,6 @@ export function Overview() {
           </Card>
         </Reveal>
 
-        <Reveal className="lg:col-span-5">
-          <Card className="flex h-full flex-col p-[18px] md:p-6">
-            <CardTitle to="/app/insights" action="Open insights">
-              Channels
-            </CardTitle>
-            {overview.channelSplit.length === 0 ? (
-              <p className="mt-3 text-[14px] text-[var(--text-3)]">Channels appear when conversations arrive.</p>
-            ) : (
-              <div className="mt-3 flex flex-1 items-center gap-4">
-                <Donut size={132} segments={overview.channelSplit.map((c, i) => ({
-                  name: channelLabel(c.channel),
-                  value: c.count,
-                  fill: CHANNEL_FILLS[i % CHANNEL_FILLS.length],
-                }))}>
-                  <span className="tabular text-[26px] leading-7 font-light tracking-[-0.03em]">{totalChannels}</span>
-                </Donut>
-                <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-2 p-0">
-                  {overview.channelSplit.map((c, i) => {
-                    const fill = CHANNEL_FILLS[i % CHANNEL_FILLS.length];
-                    return (
-                      <li key={c.channel} className="flex items-center justify-between gap-2 text-[13px]">
-                        <span className="flex min-w-0 items-center gap-2 text-[var(--text-2)]">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-[3px]"
-                            style={{ background: fill }}
-                            aria-hidden="true"
-                          />
-                          <span className="truncate">{channelLabel(c.channel)}</span>
-                        </span>
-                        <span className="tabular shrink-0 text-[var(--text-1)]">
-                          {c.count} · {Math.round(c.share * 100)}%
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </Card>
-        </Reveal>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -439,41 +388,53 @@ export function Overview() {
                 </div>
               ))}
             </dl>
+
+            <div className="mt-3 border-t border-[var(--hairline)] pt-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--text-3)]">Channels</p>
+                <Link to="/app/insights" className="text-[12px] text-[var(--text-3)] no-underline hover:text-[var(--text-1)]">
+                  Open insights
+                </Link>
+              </div>
+              {overview.channelSplit.length === 0 ? (
+                <p className="mt-2 text-[13px] text-[var(--text-3)]">Channels appear when conversations arrive.</p>
+              ) : (
+                <div className="mt-2.5 flex items-center gap-3">
+                  <Donut
+                    size={92}
+                    segments={overview.channelSplit.map((c, i) => ({
+                      name: channelLabel(c.channel),
+                      value: c.count,
+                      fill: CHANNEL_FILLS[i % CHANNEL_FILLS.length],
+                    }))}
+                  >
+                    <span className="tabular text-[18px] leading-5 font-light tracking-[-0.02em]">{totalChannels}</span>
+                  </Donut>
+                  <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-1.5 p-0">
+                    {overview.channelSplit.map((c, i) => {
+                      const fill = CHANNEL_FILLS[i % CHANNEL_FILLS.length];
+                      return (
+                        <li key={c.channel} className="flex items-center justify-between gap-2 text-[12px]">
+                          <span className="flex min-w-0 items-center gap-2 text-[var(--text-2)]">
+                            <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: fill }} aria-hidden="true" />
+                            <span className="truncate">{channelLabel(c.channel)}</span>
+                          </span>
+                          <span className="tabular shrink-0 text-[var(--text-1)]">
+                            {c.count} · {Math.round(c.share * 100)}%
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
           </Card>
         </Reveal>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Reveal className="lg:col-span-7">
-          <Card className="flex h-full flex-col p-[18px] md:p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[15px] leading-6 font-medium tracking-[-0.01em]">Conversations over time</h2>
-              <span className="flex items-center gap-3 text-[12px] text-[var(--text-3)]">
-                <span className="flex items-center gap-1.5">
-                  <span className="hatch h-2.5 w-2.5 rounded-[3px]" aria-hidden="true" />
-                  Conversations
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-[3px] bg-[var(--ink)]" aria-hidden="true" />
-                  Resolved by Parley
-                </span>
-              </span>
-            </div>
-            {fresh ? (
-              <div className="mt-4 flex min-h-[260px] flex-1 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)]">
-                <p className="px-4 text-center text-[14px] text-[var(--text-3)]">
-                  Conversations will appear here once your widget or WhatsApp is live.
-                </p>
-              </div>
-            ) : (
-              <div className="mt-3 min-h-[260px] flex-1">
-                <TrendBars data={barData} />
-              </div>
-            )}
-          </Card>
-        </Reveal>
-
-        <Reveal className="lg:col-span-5">
+        <Reveal className="lg:col-span-12">
           <Card className="h-full p-[18px] md:p-6">
             <CardTitle to="/app/activity" action="Open ledger">
               Recent activity
@@ -481,13 +442,21 @@ export function Overview() {
             {(activity ?? []).length === 0 ? (
               <p className="mt-3 text-[14px] text-[var(--text-3)]">What Parley learns and changes will show up here.</p>
             ) : (
-              <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0">
+              <div className="relative ml-3 mt-3 flex flex-col gap-1 pl-4">
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-6 left-[7px] top-6 w-px bg-[var(--bg-surface-2)]"
+                />
                 {(activity ?? []).slice(0, 6).map((row) => {
                   const Icon = row.actor === "parley" ? Sparkles : row.actor === "owner" ? Users : Info;
                   return (
-                    <li key={row._id} className="flex items-start gap-3 rounded-[var(--r-sm)] px-2 py-2">
-                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]" aria-hidden="true">
-                        <Icon size={14} weight="duotone" />
+                    <div key={row._id} className="relative flex items-start gap-3 rounded-[var(--r-sm)] px-2 py-2">
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-[12px] top-[22px] h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-[var(--text-3)]/40"
+                      />
+                      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
+                        <Icon size={14} aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] leading-5 text-[var(--text-1)]">{row.summary}</span>
@@ -495,10 +464,10 @@ export function Overview() {
                           {row.actor === "parley" ? "Parley" : row.actor === "owner" ? "You" : "System"} · {formatRelative(row._creationTime)}
                         </span>
                       </span>
-                    </li>
+                    </div>
                   );
                 })}
-              </ul>
+              </div>
             )}
           </Card>
         </Reveal>
