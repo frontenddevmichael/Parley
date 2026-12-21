@@ -61,6 +61,21 @@ export function Personality() {
   if (data === undefined) return <Skeleton className="h-96 w-full" />;
   const canEdit = data.role !== "viewer";
 
+  const toneLine: Record<Tone, string> = {
+    friendly: "Yes, we deliver to Ikeja in 1–2 days!",
+    professional: "Yes, delivery to Ikeja takes 1–2 business days.",
+    playful: "Ikeja? Yes! 1–2 days and it's on your doorstep.",
+    concise: "Yes. Ikeja: 1–2 days.",
+  };
+  const proactivityLine: Record<Proactivity, string> = {
+    answer: "",
+    suggest: "You can also track it from the widget.",
+    sell: "Want me to reserve one for you?",
+  };
+  const previewReply = [greeting.trim(), toneLine[tone], proactivityLine[proactivity], signoff.trim()]
+    .filter(Boolean)
+    .join(" ");
+
   const toggleLanguage = (code: string) => {
     setSaved(false);
     setLanguages((current) => {
@@ -108,7 +123,8 @@ export function Personality() {
         </div>
       </div>
 
-      <section className="flex max-w-2xl flex-col gap-5 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <section className="flex flex-col gap-5 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
         <div>
           <p className="text-[14px] font-medium">Tone</p>
           <p className="text-[13px] text-[var(--text-3)]">How replies sound to customers.</p>
@@ -193,29 +209,33 @@ export function Personality() {
 
         <div>
           <p className="text-[14px] font-medium">Proactivity</p>
-          <div className="mt-2.5 flex flex-col gap-2" role="radiogroup" aria-label="Proactivity">
-            {PROACTIVITY.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                role="radio"
-                aria-checked={proactivity === item.value}
-                disabled={!canEdit}
-                onClick={() => {
-                  setProactivity(item.value);
-                  setSaved(false);
-                }}
-                className={cn(
-                  "cursor-pointer rounded-[var(--r-md)] border-0 px-3.5 py-2.5 text-left disabled:cursor-not-allowed",
-                  proactivity === item.value
-                    ? "bg-[var(--accent-soft)] shadow-[0_0_0_1.5px_var(--accent)]"
-                    : "bg-[var(--bg-surface-2)]",
-                )}
-              >
-                <span className="block text-[14px] font-medium">{item.label}</span>
-                <span className="block text-[13px] text-[var(--text-2)]">{item.hint}</span>
-              </button>
-            ))}
+          <div className="mt-2.5" role="radiogroup" aria-label="Proactivity">
+            <div className="flex rounded-full bg-[var(--bg-surface-2)] p-0.5">
+              {PROACTIVITY.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={proactivity === item.value}
+                  disabled={!canEdit}
+                  onClick={() => {
+                    setProactivity(item.value);
+                    setSaved(false);
+                  }}
+                  className={cn(
+                    "min-h-[32px] flex-1 cursor-pointer rounded-full border-0 px-2 text-[12px] font-medium disabled:cursor-not-allowed",
+                    proactivity === item.value
+                      ? "bg-[var(--bg-surface)] text-[var(--text-1)] shadow-[var(--sh-tab)]"
+                      : "bg-transparent text-[var(--text-2)]",
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[12px] leading-4 text-[var(--text-3)]">
+              {PROACTIVITY.find((item) => item.value === proactivity)?.hint}
+            </p>
           </div>
         </div>
 
@@ -232,6 +252,20 @@ export function Personality() {
           )}
         </div>
       </section>
+
+        <aside className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)] lg:sticky lg:top-24">
+          <p className="text-[12px] tracking-[0.08em] text-[var(--text-3)] uppercase">Sample reply</p>
+          <div className="rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3 text-[13px] leading-5">
+            <p className="text-[11px] text-[var(--text-3)]">Customer</p>
+            <p className="text-[var(--text-2)]">Do you deliver to Ikeja?</p>
+            <p className="mt-3 text-[11px] text-[var(--text-3)]">{data.bot.name}</p>
+            <p className="text-[var(--text-1)]">{previewReply}</p>
+          </div>
+          <p className="text-[12px] leading-4 text-[var(--text-3)]">
+            A static example of your tone, greeting, sign-off and proactivity, not a model answer.
+          </p>
+        </aside>
+      </div>
     </div>
   );
 }

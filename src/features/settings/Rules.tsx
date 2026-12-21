@@ -5,12 +5,40 @@ import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
-import { ArrowLeft, X } from "@/components/icons";
+import { ArrowLeft, ChevronRight, X } from "@/components/icons";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const SUGGESTED_ESCALATE = ["refund", "complaint", "speak to a person", "order status"];
 
 type DayHours = { day: number; open: string; close: string };
+
+/** One line for the collapsed hours row, grouping consecutive days with the same times. */
+function hoursSummary(hours: DayHours[]): string {
+  if (hours.length === 0) return "Closed every day";
+  const sorted = [...hours].sort((a, b) => a.day - b.day);
+  const first = sorted[0];
+  if (sorted.length === 7 && sorted.every((h) => h.open === first.open && h.close === first.close)) {
+    return `Every day ${first.open}–${first.close}`;
+  }
+  const groups: Array<{ from: number; to: number; open: string; close: string }> = [];
+  for (const entry of sorted) {
+    const last = groups[groups.length - 1];
+    if (last && last.to === entry.day - 1 && last.open === entry.open && last.close === entry.close) {
+      last.to = entry.day;
+    } else {
+      groups.push({ from: entry.day, to: entry.day, open: entry.open, close: entry.close });
+    }
+  }
+  return groups
+    .map((group) => {
+      const label =
+        group.from === group.to
+          ? DAYS[group.from - 1].slice(0, 3)
+          : `${DAYS[group.from - 1].slice(0, 3)}–${DAYS[group.to - 1].slice(0, 3)}`;
+      return `${label} ${group.open}–${group.close}`;
+    })
+    .join(" · ");
+}
 
 export function Rules() {
   const { botId } = useParams();
@@ -26,6 +54,7 @@ export function Rules() {
   const [escalateDraft, setEscalateDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -157,43 +186,82 @@ export function Rules() {
         <div>
           <p className="text-[14px] font-medium">Business hours</p>
           <p className="text-[13px] text-[var(--text-3)]">Used to tell customers when the team is around.</p>
-          <div className="mt-2.5 flex flex-col gap-1.5">
-            {DAYS.map((label, index) => {
-              const day = index + 1;
-              const entry = hours.find((h) => h.day === day);
-              return (
-                <div key={label} className="flex flex-wrap items-center gap-3 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-3 py-2">
-                  <label className="flex min-w-[120px] items-center gap-2 text-[13px] font-medium">
-                    <input type="checkbox" checked={Boolean(entry)} disabled={!canEdit} onChange={() => toggleDay(day)} />
-                    {label}
-                  </label>
-                  {entry ? (
-                    <div className="flex items-center gap-2 text-[13px]">
-                      <input
-                        type="time"
-                        aria-label={`${label} opening time`}
-                        value={entry.open}
-                        disabled={!canEdit}
-                        onChange={(e) => setDayTime(day, "open", e.target.value)}
-                        className="h-9 rounded-[var(--r-xs)] border-0 bg-[var(--bg-surface)] px-2"
-                      />
-                      <span className="text-[var(--text-3)]">to</span>
-                      <input
-                        type="time"
-                        aria-label={`${label} closing time`}
-                        value={entry.close}
-                        disabled={!canEdit}
-                        onChange={(e) => setDayTime(day, "close", e.target.value)}
-                        className="h-9 rounded-[var(--r-xs)] border-0 bg-[var(--bg-surface)] px-2"
-                      />
-                    </div>
-                  ) : (
-                    <span className="text-[13px] text-[var(--text-3)]">Closed</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={() => setHoursOpen((value) => !value)}
+            aria-expanded={hoursOpen}
+            className="mt-2.5 flex w-full cursor-pointer items-center gap-2 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 py-2 text-left text-[13px] text-[var(--text-2)] hover:text-[var(--text-1)]"
+          >
+            <span className="min-w-0 flex-1 truncate">{hoursSummary(hours)}</span>
+            <ChevronRight
+              size={14}
+              aria-hidden="true"
+              className={cn("shrink-0 transition-transform", hoursOpen && "rotate-90")}
+            />
+          </button>
+          {hoursOpen && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              {DAYS.map((label, index) => {
+                const day = index + 1;
+                const entry = hours.find((h) => h.day === day);
+                return (
+                  <div key={label} className="flex flex-wrap items-center gap-3 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-3 py-1.5">
+                    <label className="flex min-w-[110px] items-center gap-2 text-[13px] font-medium">
+                      <input type="checkbox" checked={Boolean(entry)} disabled={!canEdit} onChange={() => toggleDay(day)} />
+                      {label}
+                    </label>
+                    {entry ? (
+                      <div className="flex items-center gap-2 text-[13px]">
+                        <input
+                          type="time"
+                          aria-label={`${label} opening time`}
+                          value={entry.open}
+                          disabled={!canEdit}
+                          onChange={(e) => setDayTime(day, "open", e.target.value)}
+                          className="h-8 rounded-[var(--r-xs)] border-0 bg-[var(--bg-surface)] px-2"
+                        />
+                        <span className="text-[var(--text-3)]">to</span>
+                        <input
+                          type="time"
+                          aria-label={`${label} closing time`}
+                          value={entry.close}
+                          disabled={!canEdit}
+                          onChange={(e) => setDayTime(day, "close", e.target.value)}
+                          className="h-8 rounded-[var(--r-xs)] border-0 bg-[var(--bg-surface)] px-2"
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-[13px] text-[var(--text-3)]">Closed</span>
+                    )}
+                  </div>
+                );
+              })}
+              {canEdit && hours.some((h) => h.day === 1) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const monday = hours.find((h) => h.day === 1);
+                    if (!monday) return;
+                    setHours((current) =>
+                      [2, 3, 4, 5]
+                        .reduce(
+                          (next, day) =>
+                            next.some((h) => h.day === day)
+                              ? next.map((h) => (h.day === day ? { ...h, open: monday.open, close: monday.close } : h))
+                              : [...next, { day, open: monday.open, close: monday.close }],
+                          current,
+                        )
+                        .sort((a, b) => a.day - b.day),
+                    );
+                    setSaved(false);
+                  }}
+                  className="mt-1 w-fit cursor-pointer border-0 bg-transparent p-0 text-[12px] text-[var(--text-3)] underline underline-offset-2 hover:text-[var(--text-1)]"
+                >
+                  Copy Monday to weekdays
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <label className="flex flex-col gap-1.5">
