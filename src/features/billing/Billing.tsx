@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatNaira } from "@/lib/format";
+import { cn } from "@/lib/cn";
 import { Check, Wallet, Warning } from "@/components/icons";
 
 type PlanRow = {
@@ -170,15 +171,11 @@ export function Billing() {
 
         <section className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
           <h2 className="text-[15px] font-semibold">Invoices</h2>
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
-              <Wallet size={20} aria-hidden="true" />
+          <div className="flex items-center gap-2.5 text-[13px] leading-5 text-[var(--text-2)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
+              <Wallet size={16} aria-hidden="true" />
             </span>
-            <p className="text-[14px] font-medium">No invoices yet</p>
-            <p className="max-w-[300px] text-[13px] leading-5 text-[var(--text-2)]">
-              Paystack emails a receipt for each payment. Your plan and renewal date update here after each
-              payment webhook.
-            </p>
+            No invoices yet. Paystack emails a receipt for each payment.
           </div>
         </section>
       </div>
@@ -207,20 +204,23 @@ export function Billing() {
             const disabledReason = !canManage
               ? "Only owners and admins can change the plan."
               : notConfigured
-                ? "Set PAYSTACK_SECRET_KEY and the Paystack plan code to enable checkout."
+                ? "Payments are not set up yet. Ask an admin to finish billing setup."
                 : undefined;
             return (
               <div
                 key={plan.key}
-                className={
-                  isCurrent
-                    ? "flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-2)]"
-                    : "flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]"
-                }
+                className={cn(
+                  "flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5",
+                  isCurrent ? "outline outline-1 -outline-offset-1 outline-[var(--hairline)]" : "shadow-[var(--sh-1)]",
+                )}
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[16px] font-semibold">{plan.name}</h3>
-                  {isCurrent && <Chip tone="accent">Current plan</Chip>}
+                  {isCurrent && (
+                    <span className="flex items-center gap-1 text-[12px] font-medium text-[var(--text-2)]">
+                      <Check size={13} aria-hidden="true" /> Your plan
+                    </span>
+                  )}
                 </div>
                 <p className="text-[24px] font-light leading-7 tracking-[-0.02em]">
                   {paid ? formatNaira(plan.priceKobo) : "Free"}
@@ -246,9 +246,7 @@ export function Billing() {
                 </ul>
                 <div className="mt-auto pt-2">
                   {isCurrent ? (
-                    <Button variant="secondary" className="w-full" disabled>
-                      Current plan
-                    </Button>
+                    <p className="text-[12px] text-[var(--text-3)]">The plan this workspace is on.</p>
                   ) : !paid ? (
                     <Button variant="secondary" className="w-full" disabled>
                       Free plan

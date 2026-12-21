@@ -553,18 +553,74 @@ export function AppShell() {
                 >
                   <Search size={18} strokeWidth={1.5} aria-hidden="true" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setNotificationsOpen((v) => !v)}
-                  aria-label={unreadNotifications ? `Notifications, ${unreadNotifications} unread` : "Notifications"}
-                  aria-expanded={notificationsOpen}
-                  className="relative cursor-pointer rounded-[var(--r-sm)] border-0 bg-transparent p-2 text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]"
-                >
-                  <Bell size={18} strokeWidth={1.5} aria-hidden="true" />
-                  {Boolean(unreadNotifications) && (
-                    <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setNotificationsOpen((v) => !v)}
+                    aria-label={unreadNotifications ? `Notifications, ${unreadNotifications} unread` : "Notifications"}
+                    aria-expanded={notificationsOpen}
+                    aria-haspopup="dialog"
+                    className="relative cursor-pointer rounded-[var(--r-sm)] border-0 bg-transparent p-2 text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]"
+                  >
+                    <Bell size={18} strokeWidth={1.5} aria-hidden="true" />
+                    {Boolean(unreadNotifications) && (
+                      <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                    )}
+                  </button>
+                  {notificationsOpen && workspaceId && (
+                    <BlurFade className="fixed right-3 top-14 z-30 w-80 max-w-[calc(100vw-24px)] rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-3 shadow-[var(--sh-dock)] md:absolute md:right-0 md:top-full md:mt-2">
+                      <div role="dialog" aria-label="Notifications">
+                        <div className="flex items-center justify-between px-1">
+                          <h2 className="text-[15px] font-semibold">Notifications</h2>
+                          <button
+                            type="button"
+                            onClick={() => void markAllNotificationsRead({ workspaceId })}
+                            className="cursor-pointer border-0 bg-transparent p-1 text-[12px] text-[var(--text-2)] hover:text-[var(--text-1)]"
+                          >
+                            Mark all read
+                          </button>
+                        </div>
+                        <div className="mt-2 max-h-[360px] overflow-y-auto">
+                          {(notifications ?? []).length === 0 ? (
+                            <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
+                              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
+                                <Bell size={18} aria-hidden="true" />
+                              </span>
+                              <p className="text-[14px] font-medium">You&apos;re all caught up</p>
+                              <p className="text-[12px] leading-4 text-[var(--text-3)]">
+                                Handoffs and invites show up here.
+                              </p>
+                            </div>
+                          ) : (
+                            <ul className="flex flex-col gap-1">
+                              {(notifications ?? []).slice(0, 12).map((item) => (
+                                <li key={item._id}>
+                                  <Link
+                                    to={item.href}
+                                    onClick={() => {
+                                      void markNotificationRead({ notificationId: item._id });
+                                      setNotificationsOpen(false);
+                                    }}
+                                    className={cn(
+                                      "block rounded-[var(--r-sm)] px-2.5 py-2 hover:bg-[var(--bg-surface-2)]",
+                                      !item.readAt && "bg-[var(--bg-surface-2)]/60",
+                                    )}
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      {!item.readAt && <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />}
+                                      <span className="text-[13px] font-medium">{item.title}</span>
+                                    </span>
+                                    <span className="mt-0.5 block text-[12px] leading-5 text-[var(--text-2)]">{item.body}</span>
+                                  </Link>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+                    </BlurFade>
                   )}
-                </button>
+                </div>
                 <button
                   type="button"
                   onClick={cycleTheme}
@@ -655,60 +711,13 @@ export function AppShell() {
       {/* Account menu click-away (sits below the sticky header so the menu stays clickable) */}
       {userMenuOpen && <div className="fixed inset-0 z-10" onClick={() => setUserMenuOpen(false)} aria-hidden="true" />}
 
-      {/* Notifications popover */}
+      {/* Notifications click-away (below the sticky header so the popover stays clickable) */}
       {notificationsOpen && workspaceId && (
         <div
-          className="fixed inset-0 z-40"
+          className="fixed inset-0 z-10"
           onClick={() => setNotificationsOpen(false)}
           aria-hidden="true"
         />
-      )}
-      {notificationsOpen && workspaceId && (
-        <div
-          role="dialog"
-          aria-label="Notifications"
-          className="fixed right-3 top-14 z-50 w-80 max-w-[calc(100vw-24px)] rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-3 shadow-[var(--sh-2)]"
-        >
-          <div className="flex items-center justify-between px-1">
-            <h2 className="text-[15px] font-semibold">Notifications</h2>
-            <button
-              type="button"
-              onClick={() => void markAllNotificationsRead({ workspaceId })}
-              className="cursor-pointer border-0 bg-transparent p-1 text-[12px] text-[var(--accent)] underline underline-offset-2"
-            >
-              Mark all read
-            </button>
-          </div>
-          <div className="mt-2 max-h-[360px] overflow-y-auto">
-            {(notifications ?? []).length === 0 ? (
-              <p className="p-2 text-[13px] text-[var(--text-3)]">No notifications yet.</p>
-            ) : (
-              <ul className="flex flex-col gap-1">
-                {(notifications ?? []).slice(0, 12).map((item) => (
-                  <li key={item._id}>
-                    <Link
-                      to={item.href}
-                      onClick={() => {
-                        void markNotificationRead({ notificationId: item._id });
-                        setNotificationsOpen(false);
-                      }}
-                      className={cn(
-                        "block rounded-[var(--r-sm)] px-2.5 py-2 hover:bg-[var(--bg-surface-2)]",
-                        !item.readAt && "bg-[var(--bg-surface-2)]/60",
-                      )}
-                    >
-                      <span className="flex items-center gap-2">
-                        {!item.readAt && <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />}
-                        <span className="text-[13px] font-medium">{item.title}</span>
-                      </span>
-                      <span className="mt-0.5 block text-[12px] leading-5 text-[var(--text-2)]">{item.body}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
       )}
 
       {/* Mobile bottom tab bar */}

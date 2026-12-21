@@ -82,12 +82,39 @@ export function Inbox() {
     intent: string | null;
   }>;
 
+  const inboxEmpty = rows.length === 0 && !search.trim() && !channel && filter === "all" && !conversationId;
+
   if (current === undefined || (workspaceId && list.status === "LoadingFirstPage")) {
     return (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_1fr]">
         <Skeleton className="h-[520px] w-full" />
         <Skeleton className="h-[520px] w-full" />
       </div>
+    );
+  }
+
+  if (inboxEmpty) {
+    return (
+      <BlurFade className="flex min-h-0 flex-col gap-4">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Inbox</h1>
+          <Link to="/app/unanswered" className="text-[13px] text-[var(--accent)] underline underline-offset-2">
+            Unanswered questions
+          </Link>
+        </div>
+        <section className="flex min-h-[420px] flex-col items-center justify-center rounded-[var(--r-lg)] bg-[var(--bg-surface)] px-6 py-12 text-center">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
+            <MessageSquare size={22} aria-hidden="true" />
+          </span>
+          <h2 className="mt-4 text-[17px] font-semibold tracking-[-0.01em]">No conversations yet</h2>
+          <p className="mt-1 max-w-sm text-[14px] leading-6 text-[var(--text-2)]">
+            When a customer messages your widget, WhatsApp or Instagram, the chat appears here.
+          </p>
+          <Link to="/app/bots" className="mt-5">
+            <Button variant="secondary">Connect a channel</Button>
+          </Link>
+        </section>
+      </BlurFade>
     );
   }
 
