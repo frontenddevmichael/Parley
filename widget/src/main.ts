@@ -9,6 +9,7 @@ type WidgetMessage = {
   role: "customer" | "bot" | "owner";
   content: string;
   streaming: boolean;
+  audioUrl?: string | null;
   sources: Array<{ _id: string; statement: string }>;
 };
 
@@ -68,6 +69,11 @@ type WidgetHistory = {
   let contactError = "";
   let unsubscribe: (() => void) | null = null;
   let started = false;
+  let recording = false;
+  let voiceBusy = false;
+  let mediaRecorder: MediaRecorder | null = null;
+  let recordedChunks: Blob[] = [];
+  let recordStartedAt = 0;
 
   const style = document.createElement("style");
   style.textContent = `
@@ -94,6 +100,9 @@ type WidgetHistory = {
     .composer input:focus { border-color: #1a1c1e; }
     .composer button { border: 0; border-radius: 10px; padding: 0 14px; color: #fff; font-size: 14px; cursor: pointer; }
     .composer button:disabled { opacity: 0.5; cursor: default; }
+    .rec { background: #eef0f2; color: #1a1c1e; border: 0; border-radius: 10px; padding: 0 10px; font-size: 12px; cursor: pointer; }
+    .rec.on { background: #b42318; color: #fff; }
+    .bubble audio { display: block; width: 220px; max-width: 100%; margin-bottom: 4px; }
     .contact { background: #fff; border-top: 1px solid #e5e7eb; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
     .contact p { margin: 0; font-size: 12px; color: #555; }
     .contact input { border: 1px solid #d9dde3; border-radius: 8px; padding: 7px 9px; font-size: 13px; }
@@ -150,7 +159,16 @@ type WidgetHistory = {
           msgs.appendChild(greeting);
         }
         for (const message of history.messages) {
-          const bubble = el("div", `bubble ${message.role === "customer" ? "customer" : message.role === "owner" ? "owner" : "bot"}`, message.content || (message.streaming ? "…" : ""));
+          const bubble = el("div", `bubble ${message.role === "customer" ? "customer" : message.role === "owner" ? "owner" : "bot"}`);
+          if (message.audioUrl) {
+            const audio = el("audio");
+            audio.controls = true;
+            audio.src = message.audioUrl;
+            audio.setAttribute("aria-label", "Voice note");
+            bubble.appendChild(audio);
+          }
+          const text = message.content || (message.streaming ? "…" : "");
+          if (text) bubble.appendChild(document.createTextNode(text));
           if (message.sources.length > 0) {
             const sources = el("div", "sources");
             for (const source of message.sources) {
@@ -232,9 +250,18 @@ type WidgetHistory = {
       input.addEventListener("input", () => {
         draft = input.value;
       });
+      const canRecord = typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
+      if (canRecord) {
+        const rec = el("button", `rec${recording ? " on" : ""}`, voiceBusy ? "…" : recording ? "Stop" : "Voice");
+        rec.type = "button";
+        rec.disabled = voiceBusy || sending;
+        rec.setAttribute("aria-label", recording ? "Stop recording" : "Record voice note");
+        rec.addEventListener("click", () => void toggleRecording());
+        composer.appendChild(rec);
+      }
       const send = el("button", "", sending ? "…" : "Send");
       send.type = "submit";
-      send.disabled = sending || !draft.trim();
+      send.disabled = sending || recording || voiceBusy || !draft.trim();
       send.style.background = accent;
       composer.appendChild(input);
       composer.appendChild(send);
@@ -272,8 +299,100 @@ type WidgetHistory = {
     root.appendChild(wrap);
   }
 
+  function pickAudioMime(): string {
+    const candidates = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+    for (const candidate of candidates) {
+      if (MediaRecorder.isTypeSupported(candidate)) return candidate;
+    }
+    return "";
+  }
+
+  async function toggleRecording() {
+    if (voiceBusy) return;
+    if (recording && mediaRecorder) {
+      mediaRecorder.stop();
+      return;
+    }
+    if (!token) return;
+    errorText = "";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = pickAudioMime();
+      const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      recordedChunks = [];
+      mediaRecorder = rec;
+      rec.ondataavailable = (event) => {
+        if (event.data.size > 0) recordedChunks.push(event.data);
+      };
+      rec.onstop = () => {
+        recording = false;
+        const durationMs = Date.now() - recordStartedAt;
+        stream.getTracks().forEach((track) => track.stop());
+        const blob = new Blob(recordedChunks, { type: rec.mimeType || mime || "audio/webm" });
+        recordedChunks = [];
+        mediaRecorder = null;
+        render();
+        void uploadVoice(blob, durationMs);
+      };
+      rec.start();
+      recordStartedAt = Date.now();
+      recording = true;
+      render();
+    } catch {
+      errorText = "Microphone access was blocked. Allow it in your browser and try again.";
+      render();
+    }
+  }
+
+  async function uploadVoice(blob: Blob, durationMs: number) {
+    if (!token) return;
+    if (blob.size === 0) {
+      errorText = "That recording was empty. Try again.";
+      render();
+      return;
+    }
+    voiceBusy = true;
+    errorText = "";
+    render();
+    try {
+      const upload = (await client.mutation(api.widget.createVoiceUpload, { token })) as {
+        uploadUrl?: string;
+        error?: string;
+      };
+      if (!upload.uploadUrl) {
+        errorText = upload.error ?? "Could not upload your voice note.";
+        return;
+      }
+      const response = await fetch(upload.uploadUrl, {
+        method: "POST",
+        headers: { "content-type": blob.type || "audio/webm" },
+        body: blob,
+      });
+      if (!response.ok) {
+        errorText = "Could not upload your voice note. Try again.";
+        return;
+      }
+      const uploaded = (await response.json()) as { storageId?: string };
+      if (!uploaded.storageId) {
+        errorText = "Could not upload your voice note. Try again.";
+        return;
+      }
+      const result = (await client.action(api.widget.sendVoice, {
+        token,
+        storageId: uploaded.storageId as never,
+        durationMs,
+      })) as { ok: boolean; error?: string };
+      if (!result.ok) errorText = result.error ?? "Could not send your voice note.";
+    } catch {
+      errorText = "Could not send your voice note. Check your connection and try again.";
+    } finally {
+      voiceBusy = false;
+      render();
+    }
+  }
+
   async function submit() {
-    if (!token || !draft.trim() || sending) return;
+    if (!token || !draft.trim() || sending || recording || voiceBusy) return;
     const text = draft.trim();
     draft = "";
     sending = true;

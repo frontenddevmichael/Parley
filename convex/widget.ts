@@ -4,6 +4,7 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { escalationMessage } from "./lib/answerCore";
 import { rateLimiter } from "./lib/ratelimit";
+import { MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, isAllowedAudioMime, normalizeAudioMime, transcribeAudio, transcriptionConfigured } from "./lib/transcribe";
 
 export const send = action({
   args: { token: v.string(), text: v.string() },
@@ -75,6 +76,143 @@ export const send = action({
   },
 });
 
+export const createVoiceUpload = mutation({
+  args: { token: v.string() },
+  handler: async (ctx, args): Promise<{ uploadUrl?: string; error?: string }> => {
+    const token = args.token.trim();
+    if (!token) return { error: "Reload the page and try again." };
+    const session = await ctx.db
+      .query("widgetSessions")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    if (!session || session.expiresAt < Date.now()) return { error: "Your chat expired. Refresh the page to start again." };
+    const bot = await ctx.db.get(session.botId);
+    if (!bot) return { error: "This assistant is not available right now." };
+    if (bot.status !== "live") return { error: "This assistant is not available right now." };
+    return { uploadUrl: await ctx.storage.generateUploadUrl() };
+  },
+});
+
+export const sendVoice = action({
+  args: { token: v.string(), storageId: v.id("_storage"), durationMs: v.optional(v.number()) },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ ok: boolean; error?: string; decision?: string; transcript?: string | null }> => {
+    const token = args.token.trim();
+    if (!token) return { ok: false, error: "Reload the page and try again." };
+    const session = await ctx.runQuery(internal.widgetInternal.sessionForToken, { token });
+    if (!session) return { ok: false, error: "Your chat expired. Refresh the page to start again." };
+    if (session.botStatus !== "live") return { ok: false, error: "This assistant is not available right now." };
+    if (args.durationMs !== undefined) {
+      if (!Number.isFinite(args.durationMs) || args.durationMs <= 0) {
+        return { ok: false, error: "That recording was not valid. Try again." };
+      }
+      if (args.durationMs > MAX_AUDIO_SECONDS * 1000) {
+        return { ok: false, error: `Keep voice notes under ${MAX_AUDIO_SECONDS} seconds.` };
+      }
+    }
+
+    const perToken = await rateLimiter.limit(ctx, "widgetSend", { key: token });
+    if (!perToken.ok) return { ok: false, error: "You are sending messages too fast. Wait a moment and try again." };
+    const perBot = await rateLimiter.limit(ctx, "widgetSendByBot", { key: session.botId });
+    if (!perBot.ok) return { ok: false, error: "This chat is busy. Try again in a moment." };
+
+    const blob = await ctx.storage.get(args.storageId);
+    if (!blob) return { ok: false, error: "That recording was not found. Try again." };
+    if (blob.size === 0) return { ok: false, error: "That recording was empty. Try again." };
+    if (blob.size > MAX_AUDIO_BYTES) return { ok: false, error: "Keep voice notes under 5 MB." };
+    const mime = normalizeAudioMime(blob.type);
+    if (!isAllowedAudioMime(mime)) return { ok: false, error: "That file is not a supported voice recording." };
+
+    let transcript: string | null = null;
+    if (transcriptionConfigured()) {
+      try {
+        const text = await transcribeAudio({ audio: blob, mime });
+        transcript = text.trim() ? text.trim() : null;
+      } catch {
+        transcript = null;
+      }
+    }
+    const fallbackText = "[Customer sent a voice note]";
+    const question = transcript ?? fallbackText;
+
+    let prepared: { mode: "answer" | "paused"; workspaceId: Id<"workspaces"> };
+    try {
+      prepared = await ctx.runMutation(internal.widgetInternal.prepareTurn, {
+        conversationId: session.conversationId,
+        botId: session.botId,
+        text: question,
+        audioStorageId: args.storageId,
+      });
+    } catch {
+      return { ok: false, error: "Your chat expired. Refresh the page to start again." };
+    }
+    if (prepared.mode === "paused") return { ok: true, decision: "owner", transcript };
+
+    if (!transcript) {
+      // Voice notes without a transcript escalate plainly so the team can listen and reply.
+      const fallback = escalationMessage("en");
+      await ctx.runMutation(internal.widgetInternal.markHandoff, {
+        conversationId: session.conversationId,
+        message: fallback,
+      });
+      await ctx.runMutation(internal.unanswered.record, {
+        botId: session.botId,
+        workspaceId: prepared.workspaceId,
+        conversationId: session.conversationId,
+        question: fallbackText,
+      });
+      try {
+        await ctx.runAction(internal.ownerAlerts.notifyHandoff, {
+          workspaceId: prepared.workspaceId,
+          botId: session.botId,
+          conversationId: session.conversationId,
+          question: fallbackText,
+        });
+      } catch {
+        await ctx.runMutation(internal.answerInternal.notifyOwners, {
+          workspaceId: prepared.workspaceId,
+          type: "handoff",
+          title: "A customer needs your answer",
+          body: fallbackText,
+          href: `/app/inbox/${session.conversationId}`,
+        });
+      }
+      return { ok: true, decision: "escalated", transcript: null };
+    }
+
+    try {
+      const result = await ctx.runAction(internal.answer.respond, {
+        botId: session.botId,
+        question: transcript,
+        conversationId: session.conversationId,
+      });
+      return { ok: true, decision: result.decision, transcript };
+    } catch {
+      const fallback = escalationMessage("en");
+      await ctx.runMutation(internal.widgetInternal.markHandoff, {
+        conversationId: session.conversationId,
+        message: fallback,
+      });
+      await ctx.runMutation(internal.unanswered.record, {
+        botId: session.botId,
+        workspaceId: prepared.workspaceId,
+        conversationId: session.conversationId,
+        question: transcript,
+      });
+      await ctx.runMutation(internal.answerInternal.notifyOwners, {
+        workspaceId: prepared.workspaceId,
+        type: "handoff",
+        title: "A customer needs your answer",
+        body: transcript.slice(0, 120),
+        href: `/app/inbox/${session.conversationId}`,
+      });
+      return { ok: true, decision: "escalated", transcript };
+    }
+  },
+});
+
 export const history = query({
   args: { token: v.string() },
   handler: async (ctx, args) => {
@@ -104,11 +242,13 @@ export const history = query({
           }
         }
       }
+      const audioUrl = row.audioStorageId ? await ctx.storage.getUrl(row.audioStorageId) : null;
       messages.push({
         _id: row._id,
         role: row.role,
         content: row.content,
         streaming: row.streaming ?? false,
+        audioUrl,
         sources,
         _creationTime: row._creationTime,
       });

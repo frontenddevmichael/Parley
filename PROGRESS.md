@@ -5,14 +5,25 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
 - Phase: 7 (Instagram, voice, languages, templates, marketing). G6 approved (human replied "proceed").
-- Last completed task: T7.1 Instagram DMs.
-- Working on: T7.2 Voice notes.
+- Last completed task: T7.2 Voice notes.
+- Working on: T7.3 Language eval sets and prompt tuning.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
 - Google SSO is deferred by the user; email-code auth waits on Resend keys
 - `ENCRYPTION_KEY` is set on dev (generated 2026-12-21, value not recorded). Chat works on OpenRouter with `nvidia/nemotron-3.5-lightning:free`; embeddings work on Google Gemini free tier (`EMBEDDINGS_MODEL=gemini-embedding-2`, `EMBEDDINGS_API_URL=https://generativelanguage.googleapis.com/v1beta/openai/`). Live `embed()` test passed: 2 vectors, 1536 dims, similarity 0.7511
-- Known issues: AI keys (B3) are missing on dev, so widget answers escalate plainly instead of answering from facts; extraction, embeddings, and interview extraction are also off. Resend keys (B2) are missing, so handoff email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Two QA bots share the name Maison Ola in dev. WhatsApp connection/sending and Paystack keys (B5/B6) are missing, so Phase 5 live checks are pending.
+- Known issues: Resend keys (B2) are missing, so handoff/invite email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Two QA bots share the name Maison Ola in dev. WhatsApp connection/sending and Paystack keys (B5/B6) are missing, so Phase 5 live checks are pending. OpenRouter free tier is 50 requests/day, so heavy live checks can hit the daily cap.
+- Live AI verified 2026-12-21 with `qa/live-check.mjs`: pasted source extracted facts with Gemini embeddings, widget answered from a confirmed fact, owner reply with Remember created a fact that the bot then used, sandbox answered with a source, and interview extracted a fact. Fixes: OpenRouter calls disable hidden reasoning, and the decide prompt accepts negative facts as answers.
+- Live voice verified 2026-12-21 (`qa/voice-shots.mjs`): widget voice upload → Gemini transcription ("Do you deliver to Abuja?") → inbox audio player; shots in `docs/qa/T7.2/`.
+
+### T7.2 Voice notes (2026-12-21)
+- `convex/lib/transcribe.ts`: Gemini `generateContent` transcription provider, env-driven (`TRANSCRIBE_API_KEY`, `TRANSCRIBE_MODEL` default `gemini-3.5-flash-lite`, optional `TRANSCRIBE_API_URL`). Helpers `transcriptionConfigured`, `normalizeAudioMime`, `isAllowedAudioMime`, `audioExtension`; limits 5 MB / 120 s; `TranscribeNotConfiguredError` when the key is missing; never fakes a transcript.
+- Widget: `widget.createVoiceUpload` (checks session and live bot, returns upload URL), `widget.sendVoice` (session, live status, rate limits, size/type/duration validation, transcribes when configured; stores `audioStorageId` + transcript; without a transcript stores `[Customer sent a voice note]`, hands off plainly, records unanswered and notifies owners; with a transcript calls `answer.respond`). `widget.history` returns `audioUrl`; `widget/src/main.ts` has record/stop button (MediaRecorder, ogg/webm/mp4 candidates), upload, and audio playback in bubbles; bundle rebuilt (79.18 kB).
+- WhatsApp inbound: parser keeps `audio: { id, mimeType }`; `whatsappInternal.ingestAudioMessage` downloads media via `downloadWhatsAppMedia`, stores it in Convex storage, transcribes when configured, and calls `ingestMessage` with transcript or fallback. Fallback stores customer message with audio, sets conversation to handoff, inserts the escalation bot line, records/groups unanswered, notifies owners. `http.ts` routes audio messages to the action; text messages keep the mutation path.
+- WhatsApp outbound: `whatsappApi.buildAudioPayload`/`uploadWhatsAppMedia`/`downloadWhatsAppMedia`; `channels.whatsapp.createVoiceUpload` (editor authz) and `sendVoiceNote` (window check, media upload, `type: audio` send, transcript row `[Voice note]` with `audioStorageId`). Inbox owner reply area has a "Voice note" audio file button (WhatsApp only, up to 5 MB).
+- Interview: `interview.createVoiceUpload` (editor authz) and `answerVoice` (validates, transcribes, runs the existing extraction flow, stores `audioStorageId` on the owner turn); `interview.thread` returns `audioUrl`; Interview screen has Record/Stop and playback.
+- Transcript playback: `conversations.messages` returns `audioUrl`; Inbox renders `<audio controls>` for customer/owner voice rows. `docs/qa/T7.2/inbox-voice-{light-desktop,dark-desktop,dark-mobile}.png` viewed after a real widget voice note (transcript "Do you deliver to Abuja?", escalated since no Abuja fact exists); mobile player fits after widening the audio control.
+- Verify: `npx convex dev --once` ready; `npm run check` → 18 files, 186 tests passed, 0 errors; `npm run build` passed; `npm run build:widget` passed; live transcription tested with a generated WAV (`gemini-3.5-flash-lite` returned the spoken sentence). New tests (13) in `tests/voice.test.ts`: mime helpers, not-configured/provider error/oversize, widget upload validation/authz/duration, widget fallback and transcript paths, WhatsApp parser audio, inbound transcript path, inbound fallback escalation, owner voice send as media, interview voice upload/answer/not configured. Not done: live WhatsApp media download/send (B5 Meta keys); widget recorder in a real browser not clicked (backend upload/send exercised through the real dev deployment).
 
 ### T7.1 Instagram DMs (2026-12-21)
 - `convex/lib/instagram.ts`: `parseInboundInstagramMessages` (supports both `entry[].messaging[]` and `entry[].changes[]` field `messages`, skips echoes and other fields, maps attachments to plain text, dedupes by message id) and `instagramErrorMessage` (24-hour window via code 10/subcode 2534022, token errors, unavailable user, generic detail).
@@ -53,8 +64,7 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 ## Needs human
 - [~] Google SSO deferred by the user (B1). Not needed for Phase 1.
 - [ ] Set `AUTH_RESEND_KEY`, `RESEND_API_KEY` and a verified sender (B2). Blocks full T0.3 acceptance.
-- [ ] Set `ENCRYPTION_KEY` (32 bytes, base64) on the dev deployment (B4). Needed before channel secrets (Phase 1/5).
-- [ ] Set `ANTHROPIC_API_KEY`, `EMBEDDINGS_API_KEY`, `EMBEDDINGS_MODEL`, `EMBEDDINGS_API_URL`, `ANSWER_MODEL`, `EXTRACT_MODEL` (B3). Needed now for live Phase 1/2 checks.
+- [ ] Confirm B4 `ENCRYPTION_KEY` and B3 AI/embedding keys are set on dev (done by the agent; human can mark `[x]`). Needed before channel secrets and live AI checks.
 - [ ] Confirm whether docs should stay at repo root or be moved to `docs/01-...` (TASKS/AGENTS refer to `docs/`).
 
 ### T6.3 Billing screen (2026-12-20)

@@ -7,12 +7,15 @@ import { requireBotAccess } from "../lib/authz";
 import { decrypt, encrypt } from "../lib/crypto";
 import { WHATSAPP_WINDOW_CLOSED_MESSAGE, isWithinServiceWindow } from "../lib/whatsapp";
 import {
+  buildAudioPayload,
   buildTemplatePayload,
   buildTextPayload,
   exchangeSignupCode,
   fetchPhoneNumberProfile,
   sendWhatsAppPayload,
+  uploadWhatsAppMedia,
 } from "./whatsappApi";
+import { MAX_AUDIO_BYTES, MAX_AUDIO_SECONDS, audioExtension, isAllowedAudioMime, normalizeAudioMime } from "../lib/transcribe";
 
 const CONNECT_CONFIG_VARS = [
   "META_APP_ID",
@@ -210,6 +213,74 @@ export const sendMessage = action({
       role: "owner",
       content: text,
       channelMessageId: result.messageId,
+    });
+    return { messageId, channelMessageId: result.messageId };
+  },
+});
+
+export const createVoiceUpload = mutation({
+  args: { conversationId: v.id("conversations") },
+  handler: async (ctx, args): Promise<{ uploadUrl: string }> => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation) throw new Error("Conversation not found.");
+    await requireBotAccess(ctx, conversation.botId, "editor");
+    if (conversation.channel !== "whatsapp") throw new Error("Voice notes can only be sent on WhatsApp.");
+    return { uploadUrl: await ctx.storage.generateUploadUrl() };
+  },
+});
+
+export const sendVoiceNote = action({
+  args: {
+    conversationId: v.id("conversations"),
+    storageId: v.id("_storage"),
+    durationMs: v.optional(v.number()),
+  },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ messageId: string; channelMessageId: string }> => {
+    const userId = await getAuthUserId(ctx);
+    if (!userId) throw new Error("Sign in to continue.");
+    if (args.durationMs !== undefined) {
+      if (!Number.isFinite(args.durationMs) || args.durationMs <= 0) {
+        throw new Error("That recording was not valid. Try again.");
+      }
+      if (args.durationMs > MAX_AUDIO_SECONDS * 1000) {
+        throw new Error(`Keep voice notes under ${MAX_AUDIO_SECONDS} seconds.`);
+      }
+    }
+    const context: SendContext = await ctx.runQuery(internal.channels.whatsappInternal.getSendContext, {
+      conversationId: args.conversationId,
+      userId,
+    });
+    if (!isWithinServiceWindow(context.lastCustomerMessageAt)) {
+      throw new Error(WHATSAPP_WINDOW_CLOSED_MESSAGE);
+    }
+    const blob = await ctx.storage.get(args.storageId);
+    if (!blob || blob.size === 0) throw new Error("That recording was not found. Try again.");
+    if (blob.size > MAX_AUDIO_BYTES) throw new Error("Keep voice notes under 5 MB.");
+    const mime = normalizeAudioMime(blob.type);
+    if (!isAllowedAudioMime(mime)) throw new Error("That file is not a supported voice recording.");
+    const accessToken = await decryptToken(context.secret);
+    const uploaded = await uploadWhatsAppMedia({
+      phoneNumberId: context.phoneNumberId,
+      accessToken,
+      audio: new Blob([await blob.arrayBuffer()], { type: mime }),
+      filename: `voice.${audioExtension(mime)}`,
+      mimeType: mime,
+    });
+    const result = await sendWhatsAppPayload({
+      phoneNumberId: context.phoneNumberId,
+      accessToken,
+      payload: buildAudioPayload(context.to, uploaded.mediaId),
+    });
+    const messageId: string = await ctx.runMutation(internal.channels.whatsappInternal.recordOutbound, {
+      conversationId: args.conversationId,
+      botId: context.botId as never,
+      role: "owner",
+      content: "[Voice note]",
+      channelMessageId: result.messageId,
+      audioStorageId: args.storageId,
     });
     return { messageId, channelMessageId: result.messageId };
   },

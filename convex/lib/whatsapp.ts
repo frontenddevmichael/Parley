@@ -92,12 +92,18 @@ export function normalizeOwnerPhone(value: string): string | null {
   return digits;
 }
 
+export type InboundWhatsAppAudio = {
+  id: string;
+  mimeType: string;
+};
+
 export type InboundWhatsAppMessage = {
   phoneNumberId: string;
   messageId: string;
   from: string;
   profileName?: string;
   text: string;
+  audio?: InboundWhatsAppAudio;
 };
 
 const MEDIA_LABELS: Record<string, string> = {
@@ -121,6 +127,7 @@ type WebhookPayload = {
           from?: unknown;
           type?: unknown;
           text?: { body?: unknown };
+          audio?: { id?: unknown; mime_type?: unknown };
         }>;
       };
     }>;
@@ -162,12 +169,15 @@ export function parseInboundMessages(payload: unknown): InboundWhatsAppMessage[]
             : "[Customer sent a message this channel cannot read yet]";
         }
         if (!text) continue;
+        const audioId = type === "audio" ? asString(message.audio?.id) : null;
+        const audioMime = asString(message.audio?.mime_type) ?? "audio/ogg";
         messages.push({
           phoneNumberId,
           messageId,
           from,
           ...(names.has(from) ? { profileName: names.get(from) } : {}),
           text,
+          ...(audioId ? { audio: { id: audioId, mimeType: audioMime } } : {}),
         });
       }
     }

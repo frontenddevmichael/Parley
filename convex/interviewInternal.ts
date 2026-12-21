@@ -69,6 +69,7 @@ export const applyTurn = internalMutation({
       v.null(),
       v.object({ question: v.string(), chips: v.array(v.string()), category: factCategoryValidator }),
     ),
+    audioStorageId: v.optional(v.id("_storage")),
   },
   handler: async (ctx, args) => {
     const bot = await ctx.db.get(args.botId);
@@ -101,6 +102,7 @@ export const applyTurn = internalMutation({
       botId: bot._id,
       role: "owner",
       content: args.ownerMessage,
+      ...(args.audioStorageId ? { audioStorageId: args.audioStorageId } : {}),
     });
 
     for (const fact of args.extracted) {

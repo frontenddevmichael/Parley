@@ -6,7 +6,9 @@ import type { Id } from "../_generated/dataModel";
 import { requireBotAccessForUser } from "../lib/authz";
 import { decrypt } from "../lib/crypto";
 import { WHATSAPP_WINDOW_CLOSED_MESSAGE, isWithinServiceWindow } from "../lib/whatsapp";
-import { buildTextPayload, sendWhatsAppPayload } from "./whatsappApi";
+import { escalationMessage } from "../lib/answerCore";
+import { normalizeAudioMime, transcribeAudio, transcriptionConfigured } from "../lib/transcribe";
+import { buildTextPayload, downloadWhatsAppMedia, sendWhatsAppPayload } from "./whatsappApi";
 
 async function secretFor(
   ctx: QueryCtx,
@@ -41,16 +43,18 @@ export const ingestMessage = internalMutation({
     from: v.string(),
     profileName: v.optional(v.string()),
     text: v.string(),
+    audioStorageId: v.optional(v.id("_storage")),
+    transcribeFallback: v.optional(v.boolean()),
   },
   handler: async (
     ctx,
     args,
   ): Promise<{
-    status: "answer" | "paused" | "duplicate" | "no_channel";
+    status: "answer" | "paused" | "duplicate" | "no_channel" | "escalated";
     conversationId?: Id<"conversations">;
   }> => {
     const text = args.text.trim().slice(0, 4096);
-    if (!text) {
+    if (!text && !args.audioStorageId) {
       return { status: "duplicate" };
     }
 
@@ -117,8 +121,9 @@ export const ingestMessage = internalMutation({
       conversationId: conversation._id,
       botId: bot._id,
       role: "customer",
-      content: text,
+      content: text || "[Customer sent a voice note]",
       channelMessageId: args.messageId,
+      ...(args.audioStorageId ? { audioStorageId: args.audioStorageId } : {}),
     });
 
     if (conversation.status === "owner" || conversation.status === "handoff") {
@@ -129,6 +134,66 @@ export const ingestMessage = internalMutation({
         unreadForOwner: conversation.unreadForOwner + 1,
       });
       return { status: "paused", conversationId: conversation._id };
+    }
+
+    if (args.transcribeFallback) {
+      // No transcript: hand off plainly so the team can listen to the stored audio and reply.
+      const fallbackText = text || "[Customer sent a voice note]";
+      const fallback = escalationMessage("en");
+      await ctx.db.patch(conversation._id, {
+        status: "handoff",
+        resolvedByBot: false,
+        lastMessageAt: now,
+        lastCustomerMessageAt: now,
+        lastMessagePreview: fallbackText.slice(0, 140),
+        unreadForOwner: conversation.unreadForOwner + 1,
+      });
+      await ctx.db.insert("messages", {
+        conversationId: conversation._id,
+        botId: bot._id,
+        role: "bot",
+        content: fallback,
+        streaming: false,
+        meta: { decision: "escalated" },
+      });
+      const openQuestions = await ctx.db
+        .query("unansweredQuestions")
+        .withIndex("by_bot_status", (q) => q.eq("botId", bot._id).eq("status", "open"))
+        .collect();
+      const match = openQuestions.find((row) => row.question.trim().toLowerCase() === fallbackText.toLowerCase());
+      if (match) {
+        await ctx.db.patch(match._id, { count: match.count + 1 });
+      } else {
+        await ctx.db.insert("unansweredQuestions", {
+          botId: bot._id,
+          workspaceId: bot.workspaceId,
+          conversationId: conversation._id,
+          question: fallbackText,
+          status: "open",
+          count: 1,
+        });
+      }
+      const members = await ctx.db
+        .query("memberships")
+        .withIndex("by_workspace", (q) => q.eq("workspaceId", bot.workspaceId))
+        .collect();
+      for (const member of members) {
+        if (member.role !== "owner" && member.role !== "admin") continue;
+        const profile = await ctx.db
+          .query("userProfiles")
+          .withIndex("by_user", (q) => q.eq("userId", member.userId))
+          .unique();
+        if (profile?.notify && !profile.notify.inApp) continue;
+        await ctx.db.insert("notifications", {
+          userId: member.userId,
+          workspaceId: bot.workspaceId,
+          type: "handoff",
+          title: "A customer needs your answer",
+          body: fallbackText.slice(0, 120),
+          href: `/app/inbox/${conversation._id}`,
+        });
+      }
+      return { status: "escalated", conversationId: conversation._id };
     }
 
     await ctx.db.patch(conversation._id, {
@@ -148,6 +213,100 @@ export const ingestMessage = internalMutation({
       });
     }
     return { status: "answer", conversationId: conversation._id };
+  },
+});
+
+export const audioContext = internalQuery({
+  args: { phoneNumberId: v.string() },
+  handler: async (ctx, args) => {
+    const channel = await ctx.db
+      .query("channels")
+      .withIndex("by_external", (q) =>
+        q.eq("kind", "whatsapp").eq("externalAccountId", args.phoneNumberId),
+      )
+      .first();
+    if (!channel || channel.status !== "connected") return null;
+    const bot = await ctx.db.get(channel.botId);
+    if (!bot) return null;
+    const secret = await secretFor(ctx, bot.workspaceId, channel._id);
+    if (!secret) return null;
+    return { secret };
+  },
+});
+
+/** Download a WhatsApp voice note, transcribe it when configured, then store it as a message. */
+export const ingestAudioMessage = internalAction({
+  args: {
+    phoneNumberId: v.string(),
+    messageId: v.string(),
+    from: v.string(),
+    profileName: v.optional(v.string()),
+    audio: v.object({ id: v.string(), mimeType: v.string() }),
+  },
+  handler: async (ctx, args): Promise<void> => {
+    const context: { secret: { ciphertext: string; iv: string } } | null = await ctx.runQuery(
+      internal.channels.whatsappInternal.audioContext,
+      { phoneNumberId: args.phoneNumberId },
+    );
+    if (!context) {
+      await ctx.runMutation(internal.channels.whatsappInternal.ingestMessage, {
+        phoneNumberId: args.phoneNumberId,
+        messageId: args.messageId,
+        from: args.from,
+        ...(args.profileName ? { profileName: args.profileName } : {}),
+        text: "[Customer sent a voice note]",
+        transcribeFallback: true,
+      });
+      return;
+    }
+
+    let audioStorageId: Id<"_storage"> | undefined;
+    let transcript: string | null = null;
+    let accessToken: string | null = null;
+    try {
+      accessToken = await decrypt(context.secret);
+    } catch {
+      accessToken = null;
+    }
+    if (accessToken) {
+      try {
+        const media = await downloadWhatsAppMedia({ mediaId: args.audio.id, accessToken });
+        const mime = normalizeAudioMime(media.mimeType) || "audio/ogg";
+        const bytes = await media.blob.arrayBuffer();
+        const blob = new Blob([bytes], { type: mime });
+        audioStorageId = await ctx.storage.store(blob);
+        if (transcriptionConfigured()) {
+          try {
+            const text = await transcribeAudio({ audio: blob, mime });
+            transcript = text.trim() ? text.trim() : null;
+          } catch (error) {
+            await ctx.runMutation(internal.channels.whatsappInternal.logWebhookEvent, {
+              level: "warn",
+              message: `Could not transcribe a WhatsApp voice note: ${
+                error instanceof Error ? error.message.slice(0, 160) : "unknown error"
+              }`,
+            });
+          }
+        }
+      } catch (error) {
+        await ctx.runMutation(internal.channels.whatsappInternal.logWebhookEvent, {
+          level: "warn",
+          message: `Could not download a WhatsApp voice note: ${
+            error instanceof Error ? error.message.slice(0, 160) : "unknown error"
+          }`,
+        });
+      }
+    }
+
+    await ctx.runMutation(internal.channels.whatsappInternal.ingestMessage, {
+      phoneNumberId: args.phoneNumberId,
+      messageId: args.messageId,
+      from: args.from,
+      ...(args.profileName ? { profileName: args.profileName } : {}),
+      text: transcript ?? "[Customer sent a voice note]",
+      ...(audioStorageId ? { audioStorageId } : {}),
+      transcribeFallback: !transcript,
+    });
   },
 });
 
@@ -309,6 +468,7 @@ export const recordOutbound = internalMutation({
     role: v.union(v.literal("owner"), v.literal("bot")),
     content: v.string(),
     channelMessageId: v.string(),
+    audioStorageId: v.optional(v.id("_storage")),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
@@ -318,6 +478,7 @@ export const recordOutbound = internalMutation({
       role: args.role,
       content: args.content,
       channelMessageId: args.channelMessageId,
+      ...(args.audioStorageId ? { audioStorageId: args.audioStorageId } : {}),
     });
     await ctx.db.patch(args.conversationId, {
       lastMessageAt: now,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -20,10 +20,87 @@ export function Interview() {
   const { botId } = useParams();
   const thread = useQuery(api.interview.thread, { botId: botId as never });
   const answer = useAction(api.interview.answer);
+  const createVoiceUpload = useMutation(api.interview.createVoiceUpload);
+  const answerVoice = useAction(api.interview.answerVoice);
   const skipTopic = useMutation(api.interview.skipTopic);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const startedAtRef = useRef(0);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    return () => {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
+  const canRecord = typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
+
+  const uploadVoice = async (blob: Blob, durationMs: number) => {
+    if (blob.size === 0) {
+      setError("That recording was empty. Try again.");
+      return;
+    }
+    setVoiceBusy(true);
+    setError(null);
+    try {
+      const { uploadUrl } = await createVoiceUpload({ botId: botId as never });
+      const response = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "content-type": blob.type || "audio/webm" },
+        body: blob,
+      });
+      if (!response.ok) throw new Error("Could not upload the recording. Try again.");
+      const uploaded = (await response.json()) as { storageId?: string };
+      if (!uploaded.storageId) throw new Error("Could not upload the recording. Try again.");
+      await answerVoice({ botId: botId as never, storageId: uploaded.storageId as never, durationMs });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The interview could not save that answer.");
+    } finally {
+      setVoiceBusy(false);
+    }
+  };
+
+  const toggleRecording = async () => {
+    if (voiceBusy || busy || !canEdit) return;
+    if (recording && recorderRef.current) {
+      recorderRef.current.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const candidates = ["audio/ogg;codecs=opus", "audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+      const mime = candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate)) ?? "";
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        setRecording(false);
+        const durationMs = Date.now() - startedAtRef.current;
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || mime || "audio/webm" });
+        chunksRef.current = [];
+        recorderRef.current = null;
+        void uploadVoice(blob, durationMs);
+      };
+      recorder.start();
+      startedAtRef.current = Date.now();
+      setRecording(true);
+      setError(null);
+    } catch {
+      setError("Microphone access was blocked. Allow it in your browser and try again.");
+    }
+  };
 
   const canEdit = thread?.role !== "viewer";
   const visible = thread ? [...thread.messages] : [];
@@ -90,6 +167,9 @@ export function Interview() {
             <div className="flex flex-1 flex-col gap-3" aria-live="polite">
               {visible.map((message) => (
                 <div key={message._id} className={cn("max-w-[85%] rounded-[var(--r-md)] px-3.5 py-2.5 text-[14px] leading-6", message.role === "owner" ? "self-end bg-[var(--ink)] text-[var(--ink-text)]" : "self-start bg-[var(--bg-surface-2)]")}>
+                  {message.audioUrl && (
+                    <audio controls src={message.audioUrl} aria-label="Voice answer" className="mb-1 block w-[220px] max-w-full" />
+                  )}
                   {message.content}
                   {message.role === "parley" && message.chips.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -124,7 +204,19 @@ export function Interview() {
                   disabled={busy}
                   className="min-h-[44px] flex-1 resize-none rounded-[var(--r-md)] border-0 bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[14px] text-[var(--text-1)] placeholder:text-[var(--text-3)] focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
                 />
-                <Button type="submit" aria-label="Send answer" disabled={busy || !text.trim()}>
+                {canRecord && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    aria-label={recording ? "Stop recording answer" : "Record answer"}
+                    disabled={busy || voiceBusy}
+                    onClick={() => void toggleRecording()}
+                  >
+                    {voiceBusy ? "Sending…" : recording ? "Stop" : "Record"}
+                  </Button>
+                )}
+                <Button type="submit" aria-label="Send answer" disabled={busy || voiceBusy || recording || !text.trim()}>
                   <Send size={16} aria-hidden="true" />
                 </Button>
               </form>

@@ -308,6 +308,7 @@ type MessageRow = {
   streaming: boolean;
   meta: { decision?: string; topScore?: number; latencyMs?: number } | null;
   facts: Array<{ _id: string; statement: string }>;
+  audioUrl?: string | null;
 };
 
 function Transcript({
@@ -342,6 +343,10 @@ function Transcript({
   const resolve = useMutation(api.conversations.resolve);
   const ownerReply = useMutation(api.conversations.ownerReply);
   const sendTemplate = useAction(api.channels.whatsapp.sendTemplate);
+  const sendVoiceNote = useAction(api.channels.whatsapp.sendVoiceNote);
+  const createVoiceUpload = useMutation(api.channels.whatsapp.createVoiceUpload);
+  const voiceInputRef = useRef<HTMLInputElement>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [reply, setReply] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [templateLanguage, setTemplateLanguage] = useState("en_US");
@@ -376,6 +381,32 @@ function Transcript({
       setError(err instanceof Error ? err.message : "That action failed. Try again.");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const sendVoiceFile = async (file: File) => {
+    setError(null);
+    if (file.size === 0) {
+      setError("That file is empty. Choose another recording.");
+      return;
+    }
+    setVoiceBusy(true);
+    try {
+      const { uploadUrl } = await createVoiceUpload({ conversationId: conversationId as never });
+      const response = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "content-type": file.type || "audio/ogg" },
+        body: file,
+      });
+      if (!response.ok) throw new Error("Could not upload the voice note. Try again.");
+      const uploaded = (await response.json()) as { storageId?: string };
+      if (!uploaded.storageId) throw new Error("Could not upload the voice note. Try again.");
+      await sendVoiceNote({ conversationId: conversationId as never, storageId: uploaded.storageId as never });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send the voice note.");
+    } finally {
+      setVoiceBusy(false);
+      if (voiceInputRef.current) voiceInputRef.current.value = "";
     }
   };
 
@@ -461,6 +492,14 @@ function Transcript({
                   mine ? "bg-[var(--ink)] text-[var(--ink-text)]" : "bg-[var(--bg-surface-2)] text-[var(--text-1)]",
                 )}
               >
+                {message.audioUrl && (
+                  <audio
+                    controls
+                    src={message.audioUrl}
+                    aria-label="Voice note"
+                    className="mb-1 block w-[220px] max-w-full"
+                  />
+                )}
                 {message.content}
                 {message.streaming && <span className="ml-0.5 inline-block h-4 w-1 animate-pulse bg-[var(--accent)] align-middle" aria-hidden="true" />}
               </div>
@@ -576,6 +615,32 @@ function Transcript({
                 <Send size={16} aria-hidden="true" />
               </Button>
             </form>
+            {channel === "whatsapp" && (
+              <div className="flex items-center gap-2">
+                <input
+                  ref={voiceInputRef}
+                  type="file"
+                  accept="audio/*"
+                  className="sr-only"
+                  aria-label="Choose a voice note to send"
+                  disabled={busy || voiceBusy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void sendVoiceFile(file);
+                  }}
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || voiceBusy}
+                  onClick={() => voiceInputRef.current?.click()}
+                >
+                  {voiceBusy ? "Sending voice note…" : "Voice note"}
+                </Button>
+                <span className="text-[12px] text-[var(--text-3)]">Audio file up to 5 MB.</span>
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">

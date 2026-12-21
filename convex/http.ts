@@ -122,7 +122,17 @@ http.route({
     const messages = parseInboundMessages(payload);
     for (const message of messages) {
       try {
-        await ctx.runMutation(internal.channels.whatsappInternal.ingestMessage, message);
+        if (message.audio) {
+          await ctx.runAction(internal.channels.whatsappInternal.ingestAudioMessage, {
+            phoneNumberId: message.phoneNumberId,
+            messageId: message.messageId,
+            from: message.from,
+            ...(message.profileName ? { profileName: message.profileName } : {}),
+            audio: message.audio,
+          });
+        } else {
+          await ctx.runMutation(internal.channels.whatsappInternal.ingestMessage, message);
+        }
       } catch (error) {
         await ctx.runMutation(internal.channels.whatsappInternal.logWebhookEvent, {
           level: "error",

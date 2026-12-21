@@ -24,6 +24,24 @@ export type WhatsAppTemplatePayload = {
   };
 };
 
+export type WhatsAppAudioPayload = {
+  messaging_product: "whatsapp";
+  recipient_type: "individual";
+  to: string;
+  type: "audio";
+  audio: { id: string };
+};
+
+export function buildAudioPayload(to: string, mediaId: string): WhatsAppAudioPayload {
+  return {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to,
+    type: "audio",
+    audio: { id: mediaId },
+  };
+}
+
 export function buildTextPayload(to: string, text: string): WhatsAppTextPayload {
   return {
     messaging_product: "whatsapp",
@@ -146,7 +164,7 @@ export type SendWhatsAppResult = { messageId: string };
 export async function sendWhatsAppPayload(opts: {
   phoneNumberId: string;
   accessToken: string;
-  payload: WhatsAppTextPayload | WhatsAppTemplatePayload;
+  payload: WhatsAppTextPayload | WhatsAppTemplatePayload | WhatsAppAudioPayload;
   fetchImpl?: typeof fetch;
 }): Promise<SendWhatsAppResult> {
   const version = process.env.META_GRAPH_VERSION ?? DEFAULT_GRAPH_VERSION;
@@ -175,4 +193,76 @@ export async function sendWhatsAppPayload(opts: {
     throw new Error("WhatsApp accepted the request but returned no message id.");
   }
   return { messageId };
+}
+
+/** Download inbound media from Meta: resolve the media id, then fetch the bytes. */
+export async function downloadWhatsAppMedia(opts: {
+  mediaId: string;
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ blob: Blob; mimeType: string }> {
+  const doFetch = opts.fetchImpl ?? fetch;
+  const metaResponse = await doFetch(`${graphBase()}/${encodeURIComponent(opts.mediaId)}`, {
+    headers: { authorization: `Bearer ${opts.accessToken}` },
+  });
+  const metaText = await metaResponse.text();
+  if (!metaResponse.ok) {
+    throw new Error(`WhatsApp could not load the media: ${metaDetail(metaResponse.status, metaText)}`);
+  }
+  let mediaUrl = "";
+  let mimeType = "";
+  try {
+    const data = JSON.parse(metaText) as { url?: string; mime_type?: string };
+    mediaUrl = data.url ?? "";
+    mimeType = data.mime_type ?? "";
+  } catch {
+    mediaUrl = "";
+  }
+  if (!mediaUrl) throw new Error("WhatsApp did not return a download address for the media.");
+  const fileResponse = await doFetch(mediaUrl, {
+    headers: { authorization: `Bearer ${opts.accessToken}` },
+  });
+  if (!fileResponse.ok) {
+    throw new Error(`WhatsApp media download failed (HTTP ${fileResponse.status}).`);
+  }
+  const rawType = fileResponse.headers.get("content-type")?.trim();
+  const blob = await fileResponse.blob();
+  const finalBlob = rawType && !blob.type ? new Blob([blob], { type: rawType }) : blob;
+  return { blob: finalBlob, mimeType: rawType || mimeType || finalBlob.type || "audio/ogg" };
+}
+
+/** Upload one audio file to Meta and return its media id. */
+export async function uploadWhatsAppMedia(opts: {
+  phoneNumberId: string;
+  accessToken: string;
+  audio: Blob;
+  filename: string;
+  mimeType: string;
+  fetchImpl?: typeof fetch;
+}): Promise<{ mediaId: string }> {
+  const version = process.env.META_GRAPH_VERSION ?? DEFAULT_GRAPH_VERSION;
+  const url = `https://graph.facebook.com/${version}/${encodeURIComponent(opts.phoneNumberId)}/media`;
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", "audio");
+  form.append("file", new Blob([opts.audio], { type: opts.mimeType }), opts.filename);
+  const doFetch = opts.fetchImpl ?? fetch;
+  const response = await doFetch(url, {
+    method: "POST",
+    headers: { authorization: `Bearer ${opts.accessToken}` },
+    body: form,
+  });
+  const bodyText = await response.text();
+  if (!response.ok) {
+    throw new Error(whatsAppErrorMessage(response.status, bodyText));
+  }
+  let mediaId = "";
+  try {
+    const data = JSON.parse(bodyText) as { id?: string };
+    mediaId = data.id ?? "";
+  } catch {
+    mediaId = "";
+  }
+  if (!mediaId) throw new Error("WhatsApp accepted the upload but returned no media id.");
+  return { mediaId };
 }

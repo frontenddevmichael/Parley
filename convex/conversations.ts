@@ -177,6 +177,7 @@ export const messages = query({
         streaming: row.streaming ?? false,
         meta: row.meta ?? null,
         facts,
+        audioUrl: row.audioStorageId ? await ctx.storage.getUrl(row.audioStorageId) : null,
         createdAt: row._creationTime,
       });
     }

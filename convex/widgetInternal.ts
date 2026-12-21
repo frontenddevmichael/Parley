@@ -90,6 +90,7 @@ export const prepareTurn = internalMutation({
     conversationId: v.id("conversations"),
     botId: v.id("bots"),
     text: v.string(),
+    audioStorageId: v.optional(v.id("_storage")),
   },
   handler: async (ctx, args): Promise<{ mode: "answer" | "paused"; workspaceId: Id<"workspaces"> }> => {
     const conversation = await ctx.db.get(args.conversationId);
@@ -102,6 +103,7 @@ export const prepareTurn = internalMutation({
       botId: conversation.botId,
       role: "customer",
       content: args.text,
+      ...(args.audioStorageId ? { audioStorageId: args.audioStorageId } : {}),
     });
     if (conversation.status === "owner" || conversation.status === "handoff") {
       await ctx.db.patch(conversation._id, {
