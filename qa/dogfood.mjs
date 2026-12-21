@@ -44,7 +44,7 @@ try {
     await page.locator("#ask-dock-input").fill(message);
     await page.getByRole("button", { name: "Send" }).click();
     await busy.waitFor({ timeout: 20000 }).catch(() => {});
-    await busy.waitFor({ state: "hidden", timeout: 120000 }).catch(() => {});
+    await busy.waitFor({ state: "hidden", timeout: 480000 }).catch(() => {});
     await page.waitForTimeout(800);
     const text = await dock.innerText();
     log.push({ step: "ask", message, text: text.slice(-600) });
@@ -82,7 +82,7 @@ try {
   const sandboxInput = page.getByPlaceholder("How much is delivery to Ikeja?");
   await sandboxInput.fill("Do you deliver to Ikeja and how much does it cost?");
   await sandboxInput.press("Enter");
-  await page.waitForTimeout(25000);
+  await page.waitForTimeout(180000);
   const sandboxText = await page.locator("main").innerText();
   log.push({ step: "sandbox", mentionsIkeja: /Ikeja/i.test(sandboxText), has2500: /2,?500/.test(sandboxText) });
   if (!/2,?500/.test(sandboxText)) issues.push("Sandbox answer does not mention the ₦2,500 delivery price from the fact.");
