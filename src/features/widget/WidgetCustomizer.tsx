@@ -7,7 +7,7 @@ import { Chip } from "@/components/ui/Chip";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
 import { formatRelative } from "@/lib/format";
-import { ArrowLeft, Check, Copy, Monitor, Smartphone, Upload, X } from "@/components/icons";
+import { ArrowLeft, Check, Copy, MessageSquare, Monitor, Smartphone, Upload, X } from "@/components/icons";
 
 const PALETTE = ["#0E8F63", "#1A1C1E", "#B4532A", "#2F5D8A", "#7A4E9E", "#A23B3B"];
 
@@ -27,6 +27,7 @@ export function WidgetCustomizer() {
   const [domainDraft, setDomainDraft] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
+  const [previewOpen, setPreviewOpen] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -398,7 +399,7 @@ export function WidgetCustomizer() {
                   <div className="h-2.5 w-24 rounded-full bg-[var(--bg-surface-2)]" />
                   <div className="h-2 w-32 rounded-full bg-[var(--bg-surface-2)]" />
                 </div>
-                <div className={cn("absolute bottom-3 flex max-w-[230px] flex-col overflow-hidden rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-2)]", position === "right" ? "right-3 items-end" : "left-3 items-start")}>
+                <div className={cn("absolute bottom-14 max-w-[230px] flex-col overflow-hidden rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-2)]", previewOpen ? "flex" : "hidden", position === "right" ? "right-3 items-end" : "left-3 items-start")}>
                   <div className="flex w-full items-center gap-2 px-3 py-2.5 text-white" style={{ background: safeColor(accent) }}>
                     {data.logoUrl && <img src={data.logoUrl} alt="" className="h-5 w-5 rounded-[var(--r-xs)] object-cover" />}
                     <span className="text-[12px] font-semibold">{data.bot.name}</span>
@@ -416,11 +417,19 @@ export function WidgetCustomizer() {
                     <span className="h-7 w-7 rounded-[var(--r-sm)]" style={{ background: safeColor(accent) }} />
                   </div>
                 </div>
-                <span className="absolute bottom-4 flex h-9 w-9 items-center justify-center rounded-full text-white shadow-[var(--sh-2)]" style={{ background: safeColor(accent), [position]: 12 }}>
-                  <span className="block h-3.5 w-3.5 rounded-full border-2 border-white" aria-hidden="true" />
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOpen((value) => !value)}
+                  aria-label={previewOpen ? "Close widget preview" : "Open widget preview"}
+                  aria-pressed={previewOpen}
+                  className="absolute bottom-3 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 text-white shadow-[var(--sh-2)]"
+                  style={{ background: safeColor(accent), [position]: 12 }}
+                >
+                  {previewOpen ? <X size={14} aria-hidden="true" /> : <MessageSquare size={15} aria-hidden="true" />}
+                </button>
               </div>
             </div>
+            <p className="mt-2 text-center text-[11px] text-[var(--text-3)]">Tap the bubble to open or close the preview.</p>
           </section>
 
           <section className="flex flex-col gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
