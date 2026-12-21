@@ -56,6 +56,7 @@ const PRIMARY_NAV: NavItem[] = [
   { label: "Ask Parley", icon: Sparkles, to: "/app/ask", ready: true },
   { label: "Inbox", icon: Inbox, to: "/app/inbox", ready: true },
   { label: "Unanswered", icon: MessageCircleQuestion, to: "/app/unanswered", ready: true },
+  { label: "Templates", icon: LayoutGrid, to: "/app/templates", ready: true },
   { label: "Insights", icon: TrendingUp, to: "/app/insights", ready: true },
   { label: "Ledger", icon: History, to: "/app/activity", ready: true },
   { label: "Payments", icon: CurrencyNgn, to: "/app/payments", ready: true },
@@ -67,8 +68,8 @@ const PRIMARY_NAV: NavItem[] = [
 ];
 
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
-  { label: "Essentials", items: PRIMARY_NAV.slice(0, 4) },
-  { label: "Analyze", items: PRIMARY_NAV.slice(4) },
+  { label: "Essentials", items: PRIMARY_NAV.slice(0, 5) },
+  { label: "Analyze", items: PRIMARY_NAV.slice(5) },
 ];
 
 function initials(name: string | null | undefined): string {
@@ -202,6 +203,7 @@ export function AppShell() {
     if (path.startsWith("/app/leads")) return "Leads";
     if (path.startsWith("/app/inbox")) return "Inbox";
     if (path.startsWith("/app/unanswered")) return "Unanswered";
+    if (path.startsWith("/app/templates")) return "Templates";
     if (path.endsWith("/sandbox")) return "Sandbox";
     if (path.endsWith("/interview")) return "Interview";
     if (path.endsWith("/personality")) return "Personality";
@@ -689,6 +691,7 @@ export function AppShell() {
                   { label: "Clients", to: "/app/clients" },
                   { label: "Settings", to: "/app/settings" },
                   { label: "Bots", to: "/app/bots" },
+                  { label: "Templates", to: "/app/templates" },
                   { label: "Add fact in Ask Parley", to: "/app/ask" },
                 ].filter((screen) => !q || screen.label.toLowerCase().includes(q));
                 const go = (to: string) => {
@@ -802,6 +805,7 @@ export function AppShell() {
                 { label: "Insights", to: "/app/insights" },
                 { label: "Ledger", to: "/app/activity" },
                 { label: "Bots", to: "/app/bots" },
+                { label: "Templates", to: "/app/templates" },
                 { label: "Billing", to: "/app/billing" },
                 { label: "Team", to: "/app/team" },
                 { label: "Clients", to: "/app/clients" },

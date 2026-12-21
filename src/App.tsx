@@ -5,6 +5,7 @@ import { AppShell } from "./app/AppShell";
 import { Overview } from "./features/overview/Overview";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { BotsList } from "./features/bots/BotsList";
+import { TemplateGallery } from "./features/templates/TemplateGallery";
 import { Knowledge } from "./features/knowledge/Knowledge";
 import { AddSources } from "./features/sources/AddSources";
 import { ReviewDeck } from "./features/review/ReviewDeck";
@@ -74,6 +75,7 @@ export default function App() {
         <Route path="/app" element={<AppShell />}>
           <Route index element={<Overview />} />
           <Route path="bots" element={<BotsRoute />} />
+          <Route path="templates" element={<TemplateGallery />} />
           <Route path="bots/:botId/knowledge" element={<Knowledge />} />
           <Route path="bots/:botId/knowledge/g/:group" element={<Knowledge />} />
           <Route path="bots/:botId/knowledge/f/:factId" element={<Knowledge />} />

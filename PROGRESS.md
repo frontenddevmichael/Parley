@@ -5,8 +5,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
 - Phase: 7 (Instagram, voice, languages, templates, marketing). G6 approved (human replied "proceed").
-- Last completed task: T7.3 Language evals and prompt tuning.
-- Working on: T7.4 Template gallery.
+- Last completed task: T7.4 Template gallery.
+- Working on: T7.5 Audience Sense and Proactivity.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -15,6 +15,11 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - Known issues: Resend keys (B2) are missing, so handoff/invite email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Two QA bots share the name Maison Ola in dev. WhatsApp connection/sending and Paystack keys (B5/B6) are missing, so Phase 5 live checks are pending. OpenRouter free tier is 50 requests/day, so heavy live checks can hit the daily cap.
 - Live AI verified 2026-12-21 with `qa/live-check.mjs`: pasted source extracted facts with Gemini embeddings, widget answered from a confirmed fact, owner reply with Remember created a fact that the bot then used, sandbox answered with a source, and interview extracted a fact. Fixes: OpenRouter calls disable hidden reasoning, and the decide prompt accepts negative facts as answers.
 - Live voice verified 2026-12-21 (`qa/voice-shots.mjs`): widget voice upload → Gemini transcription ("Do you deliver to Abuja?") → inbox audio player; shots in `docs/qa/T7.2/`.
+
+### T7.4 Template gallery (2026-12-21)
+- `convex/templates.ts`: `list` query (viewer authz, all seeded templates with starter questions and default rules) and `apply` mutation (editor authz, unknown key rejected, plan bot limit enforced, creates a draft bot with `templateKey`, generated public key, starter-question link, and rule defaults from `template.defaultRules` when present; logs `bot.created` activity).
+- `src/features/templates/TemplateGallery.tsx` + route `/app/templates`: optional bot name, template cards with starter questions and "Use template" button (disabled for viewers/busy), inline error state, loading skeleton, empty state, and a Bots back link. Applying navigates to the new bot's interview to answer the starter questions. Sidebar (Essentials), breadcrumb, command palette and mobile More sheet include Templates.
+- Verify: `npx convex dev --once` ready; `npm run build` passed; `node qa/templates-shots.mjs` saved and viewed `docs/qa/T7.4/templates-{light-desktop,dark-desktop,dark-mobile}.png` (six seeded templates, no fake data). New tests (3) in `tests/templates.test.ts`: list authz and six seeded keys; apply authz, unknown key, draft bot fields, rule defaults, public key, activity, template starter questions in the interview; plan bot limit refusal. Not done: empty state not viewed in a browser (dev seed always has templates); template apply from the UI not clicked (covered by tests).
 
 ### T7.3 Language evals and prompt tuning (2026-12-21)
 - `convex/lib/languageEval.ts`: labelled eval fixture sets for Nigerian Pidgin, Yoruba, Hausa and Igbo (one answerable + one unknown case each, 8 cases; not product data), plus pure scorers `scoreDecision`, `scoreAnswer` and `passRatesByLanguage`.
