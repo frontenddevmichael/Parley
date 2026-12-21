@@ -25,7 +25,7 @@ const LANGUAGES = [
 const PROACTIVITY = [
   { value: "answer", label: "Answer only", hint: "Reply to what the customer asked, nothing more." },
   { value: "suggest", label: "Answer and suggest", hint: "Add a short helpful next step when it is in your facts." },
-  { value: "sell", label: "Answer and sell", hint: "Suggest relevant products or offers from your facts." },
+  { value: "sell", label: "Answer and sell", hint: "Offer the next step from your facts when a customer is ready to buy." },
 ] as const;
 
 type Tone = (typeof TONES)[number]["value"];

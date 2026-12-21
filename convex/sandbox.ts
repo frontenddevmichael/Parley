@@ -90,6 +90,7 @@ export const thread = query({
         _id: conversation._id,
         persona: conversation.persona ?? null,
         language: conversation.language ?? null,
+        intent: conversation.intent ?? null,
         status: conversation.status,
       },
       messages: out,

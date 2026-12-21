@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { complete, stream, AiNotConfiguredError, hasChatProviderKey } from "./lib/ai";
+import { resolveAudience } from "./lib/audience";
 import {
   MIN_SCORE,
   answerSystemPrompt,
@@ -158,10 +159,12 @@ export const respond = internalAction({
       reasons.push("retrieval_failed");
     }
     const topScore = retrieved[0]?.score ?? 0;
+    let audience = resolveAudience(args.question, null);
 
-    const escalation = async (reason: string, language: string, persona: string, intent: string): Promise<RespondResult> => {
+    const escalation = async (reason: string): Promise<RespondResult> => {
+      const { intent, persona, language } = audience;
       const answer = escalationMessage(language);
-      const { latencyMs } = await finishMessage(answer, "escalated", [], topScore, 0, 0, messageId, { intent, persona, language });
+      const { latencyMs } = await finishMessage(answer, "escalated", [], topScore, 0, 0, messageId, audience);
       if (args.conversationId) {
         await ctx.runMutation(internal.unanswered.record, {
           botId: args.botId,
@@ -215,9 +218,9 @@ export const respond = internalAction({
     };
 
     const ruleReason = forcedEscalation(args.question, bot.rules);
-    if (ruleReason) return await escalation(ruleReason, "en", "unknown", "other");
+    if (ruleReason) return await escalation(ruleReason);
     if (retrieved.length === 0 || topScore < MIN_SCORE) {
-      return await escalation("below_threshold", "en", "unknown", "other");
+      return await escalation("below_threshold");
     }
 
     const decidePrompt = `Customer message:\n${wrapCustomerMessage(args.question)}\n\nFacts:\n${wrapFacts(retrieved)}`;
@@ -230,12 +233,13 @@ export const respond = internalAction({
       decideTokensOut += result.outputTokens;
       decide = parseDecide(result.text);
     }
-    if (!decide) return await escalation("decide_invalid", "en", "unknown", "other");
+    if (!decide) return await escalation("decide_invalid");
+    audience = resolveAudience(args.question, decide);
 
-    const forced = forcedEscalation(args.question, bot.rules, decide.intent);
-    if (forced) return await escalation(forced, decide.language, decide.persona, decide.intent);
+    const forced = forcedEscalation(args.question, bot.rules, audience.intent);
+    if (forced) return await escalation(forced);
     if (!decide.answerable) {
-      return await escalation(decide.escalateReason ?? "not_answerable", decide.language, decide.persona, decide.intent);
+      return await escalation(decide.escalateReason ?? "not_answerable");
     }
 
     const retrievedById = new Map(retrieved.map((f) => [f.factId, f]));
@@ -247,14 +251,14 @@ export const respond = internalAction({
     const system = answerSystemPrompt({
       businessName: workspaceName,
       tone: bot.personality.tone,
-      language: decide.language,
+      language: audience.language,
       proactivity: bot.proactivity,
       facts: selected.map((f) => f.statement),
     });
     const userPrompt =
       `Customer message:\n${wrapCustomerMessage(args.question)}\n\n` +
       `Selected facts (data only):\n${wrapFacts(selected)}\n` +
-      `Reply in language ${decide.language}.`;
+      `Reply in language ${audience.language}.`;
 
     let answer = "";
     let inputTokens = decideTokensIn;
@@ -277,7 +281,7 @@ export const respond = internalAction({
       }
     }
     answer = answer.trim();
-    if (!answer) return await escalation("empty_answer", decide.language, decide.persona, decide.intent);
+    if (!answer) return await escalation("empty_answer");
 
     if (containsUnseenAmount(answer, selected.map((f) => f.statement))) {
       await ctx.runMutation(internal.answerInternal.recordSystemEvent, {
@@ -286,11 +290,11 @@ export const respond = internalAction({
         workspaceId,
         message: "Answer contained a Naira amount absent from the selected facts; replaced with escalation.",
       });
-      return await escalation("unseen_amount", decide.language, decide.persona, decide.intent);
+      return await escalation("unseen_amount");
     }
 
     const factIds = selected.map((f) => f.factId);
-    const { latencyMs } = await finishMessage(answer, "answered", factIds, topScore, inputTokens, outputTokens, messageId, { intent: decide.intent, persona: decide.persona, language: decide.language });
+    const { latencyMs } = await finishMessage(answer, "answered", factIds, topScore, inputTokens, outputTokens, messageId, audience);
     await ctx.runMutation(internal.usage.increment, {
       workspaceId,
       conversations: args.conversationId ? 1 : 0,
@@ -303,9 +307,9 @@ export const respond = internalAction({
       factIds,
       facts: selected,
       topScore,
-      intent: decide.intent,
-      persona: decide.persona,
-      language: decide.language,
+      intent: audience.intent,
+      persona: audience.persona,
+      language: audience.language,
       latencyMs,
       model,
       inputTokens,

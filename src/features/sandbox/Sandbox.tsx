@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import { INTENT_LABELS, LANGUAGE_LABELS, PERSONA_LABELS } from "../../../convex/lib/audience";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
@@ -339,10 +340,31 @@ export function Sandbox() {
                     {(lastBot.meta.inputTokens ?? 0) + (lastBot.meta.outputTokens ?? 0)}
                   </dd>
                 </div>
-                {thread.conversation?.persona && (
+                {(lastBot.meta.persona ?? thread.conversation?.persona) && (
                   <div className="flex justify-between gap-3">
                     <dt className="text-[var(--text-2)]">Persona</dt>
-                    <dd className="font-medium">{thread.conversation.persona}</dd>
+                    <dd className="font-medium">
+                      {(() => {
+                        const raw = lastBot.meta.persona ?? thread.conversation?.persona ?? "";
+                        return raw === "unknown" ? "Not known yet" : (PERSONA_LABELS[raw] ?? raw);
+                      })()}
+                    </dd>
+                  </div>
+                )}
+                {lastBot.meta.intent && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--text-2)]">Intent</dt>
+                    <dd className="font-medium">{INTENT_LABELS[lastBot.meta.intent] ?? lastBot.meta.intent}</dd>
+                  </div>
+                )}
+                {(lastBot.meta.language ?? thread.conversation?.language) && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-[var(--text-2)]">Language</dt>
+                    <dd className="font-medium">
+                      {LANGUAGE_LABELS[lastBot.meta.language ?? thread.conversation?.language ?? ""] ??
+                        lastBot.meta.language ??
+                        thread.conversation?.language}
+                    </dd>
                   </div>
                 )}
               </dl>

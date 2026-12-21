@@ -12,6 +12,7 @@ import { formatNaira, formatRelative } from "@/lib/format";
 import { ArrowLeft, Globe, MessageSquare, Send, X } from "@/components/icons";
 import { WHATSAPP_WINDOW_CLOSED_MESSAGE } from "../../../convex/lib/whatsapp";
 import { INSTAGRAM_WINDOW_CLOSED_MESSAGE } from "../../../convex/lib/instagram";
+import { INTENT_LABELS, LANGUAGE_LABELS, PERSONA_LABELS } from "../../../convex/lib/audience";
 
 type Filter = "all" | "needs" | "open" | "resolved";
 
@@ -78,6 +79,7 @@ export function Inbox() {
     unreadForOwner: number;
     persona: string | null;
     language: string | null;
+    intent: string | null;
   }>;
 
   if (current === undefined || (workspaceId && list.status === "LoadingFirstPage")) {
@@ -247,6 +249,7 @@ export function Inbox() {
               visitor={selected.conversation.visitor}
               persona={selected.conversation.persona}
               language={selected.conversation.language}
+              intent={selected.conversation.intent}
               role={selected.role}
               messages={messages ?? []}
             />
@@ -285,6 +288,7 @@ export function Inbox() {
               visitor={selected.conversation.visitor}
               persona={selected.conversation.persona}
               language={selected.conversation.language}
+              intent={selected.conversation.intent}
               role={selected.role}
               messages={messages ?? []}
             />
@@ -668,6 +672,7 @@ function ContextPanel({
   visitor,
   persona,
   language,
+  intent,
   role,
   messages,
 }: {
@@ -676,6 +681,7 @@ function ContextPanel({
   visitor: { name?: string; phone?: string; email?: string; label: string };
   persona: string | null;
   language: string | null;
+  intent: string | null;
   role: string;
   messages: MessageRow[];
 }) {
@@ -779,11 +785,15 @@ function ContextPanel({
         <dl className="mt-2 flex flex-col gap-1.5 text-[13px]">
           <div className="flex justify-between gap-2">
             <dt className="text-[var(--text-2)]">Persona</dt>
-            <dd className="font-medium">{persona ?? "Not known yet"}</dd>
+            <dd className="font-medium">{persona && persona !== "unknown" ? (PERSONA_LABELS[persona] ?? persona) : "Not known yet"}</dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-[var(--text-2)]">Language</dt>
-            <dd className="font-medium">{language ?? "Not known yet"}</dd>
+            <dd className="font-medium">{language ? (LANGUAGE_LABELS[language] ?? language) : "Not known yet"}</dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="text-[var(--text-2)]">Intent</dt>
+            <dd className="font-medium">{intent ? (INTENT_LABELS[intent] ?? intent) : "Not known yet"}</dd>
           </div>
           <div className="flex justify-between gap-2">
             <dt className="text-[var(--text-2)]">Lead</dt>

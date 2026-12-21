@@ -77,10 +77,6 @@ async function evaluate(testCase: LanguageEvalCase) {
   const result = await complete({ model, maxTokens: 400, system, prompt: userPrompt });
   const answer = result.text.trim();
   if (!answer || containsUnseenAmount(answer, selected.map((fact) => fact.statement))) {
-    const answerScore = scoreAnswer(testCase, escalationMessage(decide.language), {
-      decision: "escalated",
-      factIds: [],
-    });
     return { testCase, passed: false, detail: "empty answer or unseen Naira amount", decide, answer };
   }
   const answerScore = scoreAnswer(testCase, answer, {

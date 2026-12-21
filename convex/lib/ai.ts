@@ -147,6 +147,7 @@ export async function* stream(
         model: opts.model,
         max_tokens: opts.maxTokens ?? 1024,
         stream: true,
+        reasoning: { enabled: false },
         messages,
       }),
     });
