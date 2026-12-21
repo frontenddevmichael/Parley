@@ -5,8 +5,8 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 ## Current state
 - Phase: 6 (billing, team, agency). G5 approved (human replied "proceed").
 - Phase: 7 (Instagram, voice, languages, templates, marketing). G6 approved (human replied "proceed").
-- Last completed task: T7.2 Voice notes.
-- Working on: T7.3 Language eval sets and prompt tuning.
+- Last completed task: T7.3 Language evals and prompt tuning.
+- Working on: T7.4 Template gallery.
 - Dev Convex deployment: `dev:frugal-mole-772` (`https://frugal-mole-772.convex.cloud`), project `michael-omale/parley`
 - Seeded: 3 plans (`free`, `starter`, `growth`), 6 templates; seed is idempotent (inserted 9 → 0)
 - Build: Vite + React + TS strict, Tailwind v4, React Router, Motion, Nivo, Convex + Convex Auth, convex-test + vitest, Playwright
@@ -15,6 +15,12 @@ The agent's memory. Keep "Current state" under 60 lines; archive older entries t
 - Known issues: Resend keys (B2) are missing, so handoff/invite email reports Not configured. PDF/DOCX/image reading is not connected. URL reading is a basic fetch + HTML strip. Two QA bots share the name Maison Ola in dev. WhatsApp connection/sending and Paystack keys (B5/B6) are missing, so Phase 5 live checks are pending. OpenRouter free tier is 50 requests/day, so heavy live checks can hit the daily cap.
 - Live AI verified 2026-12-21 with `qa/live-check.mjs`: pasted source extracted facts with Gemini embeddings, widget answered from a confirmed fact, owner reply with Remember created a fact that the bot then used, sandbox answered with a source, and interview extracted a fact. Fixes: OpenRouter calls disable hidden reasoning, and the decide prompt accepts negative facts as answers.
 - Live voice verified 2026-12-21 (`qa/voice-shots.mjs`): widget voice upload → Gemini transcription ("Do you deliver to Abuja?") → inbox audio player; shots in `docs/qa/T7.2/`.
+
+### T7.3 Language evals and prompt tuning (2026-12-21)
+- `convex/lib/languageEval.ts`: labelled eval fixture sets for Nigerian Pidgin, Yoruba, Hausa and Igbo (one answerable + one unknown case each, 8 cases; not product data), plus pure scorers `scoreDecision`, `scoreAnswer` and `passRatesByLanguage`.
+- Prompt changes in `convex/lib/answerCore.ts`: decide prompt now has explicit language rules and examples (pcm/yo/ha/ig even with mixed English), requires one JSON object, and marks topics missing from facts as not answerable; answer prompt tells the model to keep the customer's language even when facts are English and not switch to English.
+- Live runner: `qa/language-eval.ts` calls the real OpenRouter model with the production prompts and prints per-language pass rates. First live run (before prompt tuning) on `nvidia/nemotron-3.5-lightning:free`: overall 1/8 — pcm 1/2, yo 0/2, ha 0/2, ig 0/2 (misdetected languages, over-answered unknown cases, one invalid JSON). A second run after the prompt change hit the OpenRouter free daily cap (HTTP 429 `free-models-per-day`, 50 requests/day) after two valid cases, so the post-change pass rate is not measured yet. Next step: wait for the daily reset or add $10 OpenRouter credit, then rerun `npx vite-node qa/language-eval.ts`; tune further if yo/ha/ig answerable cases still fail.
+- Verify: `npx vitest run tests/languageEval.test.ts tests/phase2-core.test.ts` passed (6 + existing prompt tests); `npx tsc --noEmit` passed. New tests (6) in `tests/languageEval.test.ts`: fixture coverage, decide prompt language rules, answer prompt language rule, decision scoring, answer scoring/grounding/escalation, per-language pass-rate aggregation. Not done: live post-change pass rates (blocked by free-tier 429).
 
 ### T7.2 Voice notes (2026-12-21)
 - `convex/lib/transcribe.ts`: Gemini `generateContent` transcription provider, env-driven (`TRANSCRIBE_API_KEY`, `TRANSCRIBE_MODEL` default `gemini-3.5-flash-lite`, optional `TRANSCRIBE_API_URL`). Helpers `transcriptionConfigured`, `normalizeAudioMime`, `isAllowedAudioMime`, `audioExtension`; limits 5 MB / 120 s; `TranscribeNotConfiguredError` when the key is missing; never fakes a transcript.
