@@ -201,6 +201,14 @@ One or two lines per non-trivial choice: decision, then reason.
 - **Ask Parley is a dock, not a page** (human instruction): a collapsible bottom-right window in the app shell, opened from the header tab, the mobile Ask tab and the command palette. `/app/ask` redirects to `/app` so old links still work. It reuses the existing `assistant.*` functions; no backend change.
 - **`--sh-dock` is the single elevation token for floating surfaces**; the rest of the design system stays shadow-free, and there are no stacked shadows.
 
+## 2026-12-21, Brand loader system
+- **One loader, three variants** (`src/components/ui/Loader.tsx`), inline SVG of the mark's two half-discs with `role="status"` and an `aria-label`: `swap` (default; the halves trade places, 1.2s, `cubic-bezier(.65,0,.35,1)`, holding for the first and last 15%), `fill` (outlined mark revealed from the bottom by `progress` 0–1, 300ms ease-out, `useId`-scoped clip path), `talk` (both halves in ink, pulsing in turn, 1.4s, right half delayed 0.7s).
+- **`--ink-3` is the new neutral token** for the right half of the mark (#9a9aa3 light, #70707a dark); the left half is `--ink`. No hardcoded colors in the component.
+- **Reduced motion**: the global reduced-motion reset would flatten the animations, so the loader overrides it with a gentle whole-mark pulse (`parley-pulse`, 1.6s); `fill` keeps updating its level without a transition.
+- **`PageLoader`** (`src/components/ui/PageLoader.tsx`) renders a 64px swap mark only after 300ms (`useDelayedFlag`, `src/lib/useDelayedFlag.ts`) so fast loads never flash, and the "parley" wordmark fades in 600ms later. It is used for the app's first load (auth check) instead of the old skeleton.
+- **Usage map** (no spinners; skeletons stay for lists, charts and tables): `talk` at 16 inside submitting buttons and as the sandbox typing indicator; `fill` at 32 on source rows bound to the real `sources.progress` (done/total); `swap` at 32 for processing or queued sources with no known total.
+- Keyframes live in `src/styles/tokens.css`, global and token-driven. The `/dev/kit` Loader section shows every variant at 16/32/64 in both themes with a live fill slider. This checkout has no `docs/04-design-system.md`, so the spec lives here and in the component docblocks.
+
 ## 2026-12-21, Generated avatars
 - **`boring-avatars` 2.0.4 (MIT) is the avatar library**: 28 KB, React-first, deterministic SVG from a name, no network call. A thin `src/components/ui/Avatar.tsx` pins the Parley monochrome palette (one per theme) so avatars read the same in light and dark, and is used on template cards, team members, the sidebar account card and the header account button. Real user images (Clerk `imageUrl`) can replace it later without changing call sites.
 

@@ -16,11 +16,13 @@
   --bg-surface: #ffffff;
   --bg-surface-2: #f0f0f2;
   --bg-sunken: #e8e8eb;
+  --line: rgba(16, 16, 20, 0.08);
   --hairline: rgba(16, 16, 20, 0.06); /* chart grids only; never used as a UI border */
   --text-1: #111113;
   --text-2: #52525c;
   --text-3: #6b6b78;
   --ink: #111113;
+  --ink-3: #9a9aa3;
   --ink-text: #ffffff;
   --accent: #111113;
   --accent-soft: rgba(17, 17, 19, 0.06);
@@ -37,11 +39,11 @@
   --tint-interview: #8c7aa8;
   --tint-learned: #111113;
   --tint-conflicts: #b7791f;
-  --r-xs: 8px;
-  --r-sm: 11px;
-  --r-md: 14px;
-  --r-lg: 18px;
-  --r-xl: 24px;
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 12px;
   /* Depth is shadow-only: no rings, no borders. */
   --sh-1: none;
   --sh-2: none;
@@ -64,11 +66,13 @@
   --bg-surface: #18181b;
   --bg-surface-2: #202024;
   --bg-sunken: #0e0e10;
+  --line: rgba(255, 255, 255, 0.08);
   --hairline: rgba(255, 255, 255, 0.06);
   --text-1: #f4f4f5;
   --text-2: #a1a1aa;
   --text-3: #8b8b96;
   --ink: #f4f4f5;
+  --ink-3: #70707a;
   --ink-text: #111113;
   --accent: #f4f4f5;
   --accent-soft: rgba(244, 244, 245, 0.08);
@@ -100,6 +104,15 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* Scrollbars are hidden app-wide; wheel, touch and keyboard scrolling still work. */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
 }
 
 .no-scrollbar {
@@ -189,5 +202,44 @@ h3 {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Brand loader (src/components/ui/Loader.tsx): the mark in motion. */
+@keyframes parley-swap-left {
+  0%, 15% { transform: translateY(0); }
+  45%, 60% { transform: translateY(16px); }
+  85%, 100% { transform: translateY(0); }
+}
+@keyframes parley-swap-right {
+  0%, 15% { transform: translateY(0); }
+  45%, 60% { transform: translateY(-16px); }
+  85%, 100% { transform: translateY(0); }
+}
+@keyframes parley-talk {
+  0%, 100% { opacity: 0.18; }
+  50% { opacity: 1; }
+}
+@keyframes parley-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.parley-swap-left { animation: parley-swap-left 1.2s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.parley-swap-right { animation: parley-swap-right 1.2s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.parley-talk-left { animation: parley-talk 1.4s ease-in-out infinite; }
+.parley-talk-right { animation: parley-talk 1.4s ease-in-out 0.7s infinite; }
+
+/* Reduced motion: the mark holds still and pulses as a whole. */
+@media (prefers-reduced-motion: reduce) {
+  .parley-swap-left,
+  .parley-swap-right,
+  .parley-talk-left,
+  .parley-talk-right {
+    animation-name: parley-pulse !important;
+    animation-duration: 1.6s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: infinite !important;
+    animation-timing-function: ease-in-out !important;
   }
 }

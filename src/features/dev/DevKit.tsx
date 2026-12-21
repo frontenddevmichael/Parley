@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/Card";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Loader } from "@/components/ui/Loader";
 import { useToast } from "@/components/ui/Toast";
 import { useTheme, type ThemeChoice } from "@/lib/theme";
 
@@ -13,6 +14,7 @@ export function DevKit() {
   const { theme, resolved, setTheme } = useTheme();
   const { toast } = useToast();
   const [value, setValue] = useState("");
+  const [fillLevel, setFillLevel] = useState(0.4);
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] px-8 py-10">
@@ -81,6 +83,51 @@ export function DevKit() {
               <Button variant="secondary" onClick={() => toast("Added to knowledge", { undo: () => undefined })}>
                 Show toast
               </Button>
+            </div>
+          </Card>
+
+          <Card className="flex flex-col gap-4">
+            <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Loader</h2>
+            <p className="text-[13px] leading-5 text-[var(--text-2)]">
+              The mark in motion. swap = waiting, fill = progress, talk = working. Reduced motion holds the mark still and pulses it.
+            </p>
+            {(["light", "dark"] as const).map((mode) => (
+              <div key={mode} data-theme={mode} className="rounded-[var(--r-md)] bg-[var(--bg-canvas)] p-4">
+                <p className="mb-3 text-[11px] uppercase tracking-[0.08em] text-[var(--text-3)]">{mode}</p>
+                <div className="flex flex-col gap-4">
+                  {(["swap", "talk"] as const).map((variant) => (
+                    <div key={variant} className="flex items-center gap-6">
+                      <span className="w-14 text-[12px] text-[var(--text-2)]">{variant}</span>
+                      {[16, 32, 64].map((size) => (
+                        <Loader key={size} variant={variant} size={size} label={`${variant} ${size}`} />
+                      ))}
+                    </div>
+                  ))}
+                  <div className="flex items-center gap-6">
+                    <span className="w-14 text-[12px] text-[var(--text-2)]">fill</span>
+                    {[16, 32, 64].map((size) => (
+                      <Loader key={size} variant="fill" size={size} progress={fillLevel} label={`fill ${size}`} />
+                    ))}
+                    <span className="tabular text-[11px] text-[var(--text-3)]">{Math.round(fillLevel * 100)}%</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+            <label className="flex items-center gap-3 text-[13px] text-[var(--text-2)]">
+              Fill progress
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(fillLevel * 100)}
+                onChange={(event) => setFillLevel(Number(event.target.value) / 100)}
+                aria-label="Fill progress"
+                className="flex-1 accent-[var(--accent)]"
+              />
+            </label>
+            <div className="flex items-center gap-3">
+              <Loader variant="talk" size={16} label="Working" />
+              <span className="text-[13px] text-[var(--text-2)]">talk at 16 in a working state</span>
             </div>
           </Card>
 

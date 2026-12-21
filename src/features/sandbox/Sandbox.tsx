@@ -4,6 +4,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { INTENT_LABELS, LANGUAGE_LABELS, PERSONA_LABELS } from "../../../convex/lib/audience";
 import { Button } from "@/components/ui/Button";
+import { Loader } from "@/components/ui/Loader";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -151,8 +152,13 @@ export function Sandbox() {
                   ) : (
                     <div className="max-w-[90%]">
                       <div className="rounded-[var(--r-md)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[14px] leading-6 shadow-[var(--sh-1)]">
-                        {message.content || (message.streaming ? "…" : "")}
-                        {message.streaming && <span className="ml-0.5 inline-block h-4 w-1 animate-pulse bg-[var(--accent)] align-middle" aria-hidden="true" />}
+                        {message.content}
+                        {message.streaming && !message.content && (
+                          <Loader variant="talk" size={16} label="Parley is typing" />
+                        )}
+                        {message.streaming && message.content && (
+                          <span className="ml-0.5 inline-block h-4 w-1 animate-pulse bg-[var(--accent)] align-middle" aria-hidden="true" />
+                        )}
                       </div>
                       {message.facts.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -197,8 +203,8 @@ export function Sandbox() {
                   className="min-h-[44px] flex-1 resize-none rounded-[var(--r-md)] border-0 bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[14px] text-[var(--text-1)] placeholder:text-[var(--text-3)] focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
                   disabled={busy}
                 />
-                <Button type="submit" aria-label="Send question" disabled={busy || !question.trim()}>
-                  <Send size={16} aria-hidden="true" />
+                <Button type="submit" aria-label={busy ? "Parley is answering" : "Send question"} disabled={busy || !question.trim()}>
+                  {busy ? <Loader variant="talk" size={16} label="Parley is answering" /> : <Send size={16} aria-hidden="true" />}
                 </Button>
               </form>
             )}

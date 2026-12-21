@@ -6,6 +6,7 @@ import { Check, ChevronRight, Clock, Microphone, Plus, X } from "@/components/ic
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
 import { Logo } from "@/components/ui/Logo";
+import { Loader } from "@/components/ui/Loader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { cn } from "@/lib/cn";
@@ -415,8 +416,8 @@ export function AskDock({ open, onOpenChange }: { open: boolean; onOpenChange: (
               >
                 {recording ? <X size={15} aria-hidden="true" /> : <Microphone size={15} aria-hidden="true" />}
               </button>
-              <Button type="submit" size="sm" disabled={sending || !input.trim()}>
-                {sending ? "…" : "Send"}
+              <Button type="submit" size="sm" disabled={sending || !input.trim()} aria-label={sending ? "Sending" : "Send"}>
+                {sending ? <Loader variant="talk" size={16} label="Sending" /> : "Send"}
               </Button>
             </form>
           </div>

@@ -33,6 +33,7 @@ import { DevKit } from "./features/dev/DevKit";
 import { NotFound } from "./app/NotFound";
 import { ErrorBoundary } from "./app/ErrorBoundary";
 import { Skeleton } from "./components/ui/Skeleton";
+import { PageLoader } from "./components/ui/PageLoader";
 import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../convex/_generated/api";
@@ -48,11 +49,7 @@ function ScrollReset() {
 function AuthLoading() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)]">
-      <div className="flex w-full max-w-sm flex-col gap-3" aria-label="Checking your session">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-11 w-full" />
-        <Skeleton className="h-11 w-full" />
-      </div>
+      <PageLoader />
     </div>
   );
 }

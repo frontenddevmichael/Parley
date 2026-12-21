@@ -16,6 +16,7 @@ import { useTheme } from "@/lib/theme";
 import { api } from "../../../convex/_generated/api";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Loader } from "@/components/ui/Loader";
 import { Chip } from "@/components/ui/Chip";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -387,14 +388,26 @@ function GroupView({
                     {source.status === "failed" && source.error && (
                       <p className="mt-1 text-[13px] text-[var(--danger)]">{source.error}</p>
                     )}
-                    {source.status === "processing" && source.progress && (
-                      <div className="mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-[var(--bg-surface-2)]">
-                        <div
-                          className="h-full bg-[var(--accent)]"
-                          style={{ width: `${(source.progress.done / Math.max(1, source.progress.total)) * 100}%` }}
+                    {source.status === "processing" && source.progress ? (
+                      <div className="mt-2 flex items-center gap-2">
+                        <Loader
+                          variant="fill"
+                          size={32}
+                          progress={source.progress.done / Math.max(1, source.progress.total)}
+                          label={`Reading ${source.title}: ${source.progress.done} of ${source.progress.total}`}
                         />
+                        <span className="tabular text-[11px] text-[var(--text-3)]">
+                          {source.progress.done}/{source.progress.total}
+                        </span>
                       </div>
-                    )}
+                    ) : source.status === "processing" || source.status === "queued" ? (
+                      <Loader
+                        variant="swap"
+                        size={32}
+                        label={`${source.status === "queued" ? "Waiting to read" : "Reading"} ${source.title}`}
+                        className="mt-2"
+                      />
+                    ) : null}
                   </div>
                   <Chip tone={source.status === "ready" ? "accent" : source.status === "failed" ? "danger" : "neutral"}>
                     {source.status === "ready"
