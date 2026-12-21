@@ -49,9 +49,10 @@ export function TrendChart({ data, height = 224 }: { data: TrendPoint[]; height?
     { id: "Resolved by Parley", color: "var(--ok)", data: data.map((d) => ({ x: d.label, y: d.resolved })) },
   ];
   return (
-    <div style={{ height }} className="w-full">
+    <div style={{ height }} className="w-full" role="img" aria-label="Conversations over time">
       <ResponsiveLine
         data={series}
+        role="presentation"
         margin={{ top: 8, right: 8, bottom: 24, left: 32 }}
         xScale={{ type: "point" }}
         yScale={{ type: "linear", min: 0, max: "auto" }}
@@ -92,6 +93,8 @@ export function Spark({ data, dataKey, color = "var(--ink)", height = 40 }: { da
     <div style={{ height }} className="w-full" aria-hidden="true">
       <ResponsiveLine
         data={series}
+        role="img"
+        ariaLabel={`${dataKey} trend`}
         xScale={{ type: "linear" }}
         yScale={{ type: "linear", min: "auto", max: "auto" }}
         margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
@@ -129,19 +132,21 @@ export function Donut({ segments, size = 168, children }: { segments: Segment[];
     hatch: s.fill === "hatch",
   }));
   return (
-    <div className="relative mx-auto" style={{ width: size, height: size }}>
-      <ResponsivePie
-        data={data}
-        innerRadius={0.74}
-        padAngle={live > 1 ? 3 : 0}
-        cornerRadius={8}
-        colors={{ datum: "data.color" }}
-        borderWidth={0}
-        enableArcLinkLabels={false}
-        enableArcLabels={false}
-        animate
-        motionConfig="gentle"
-      />
+    <div className="relative mx-auto" style={{ width: size, height: size }} role="img" aria-label="Chart breakdown">
+      <div aria-hidden="true" className="h-full w-full">
+        <ResponsivePie
+          data={data}
+          innerRadius={0.74}
+          padAngle={live > 1 ? 3 : 0}
+          cornerRadius={8}
+          colors={{ datum: "data.color" }}
+          borderWidth={0}
+          enableArcLinkLabels={false}
+          enableArcLabels={false}
+          animate
+          motionConfig="gentle"
+        />
+      </div>
       <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">{children}</div>
     </div>
   );
@@ -161,6 +166,7 @@ export function HoursBars({ data, height = 132 }: { data: { hour: number; count:
   const peakHour = rows.find((r) => r.count === max && max > 0)?.hour;
   return (
     <div style={{ height }} className="w-full" role="img" aria-label="Customer messages by hour of day">
+      <div aria-hidden="true" className="h-full w-full">
       <ResponsiveBar
         data={rows}
         keys={["count"]}
@@ -188,6 +194,7 @@ export function HoursBars({ data, height = 132 }: { data: { hour: number; count:
         animate
         motionConfig="gentle"
       />
+      </div>
     </div>
   );
 }

@@ -21,7 +21,8 @@ export function NivoTrendChart({ data, height = 216 }: { data: TrendPoint[]; hei
     },
   ];
   return (
-    <div style={{ height }} className="w-full">
+    <div style={{ height }} className="w-full" role="img" aria-label="Conversations over time">
+      <div aria-hidden="true" className="h-full w-full">
       <ResponsiveLine
         data={series}
         margin={{ top: 8, right: 8, bottom: 24, left: 32 }}
@@ -60,6 +61,7 @@ export function NivoTrendChart({ data, height = 216 }: { data: TrendPoint[]; hei
         animate
         motionConfig="gentle"
       />
+      </div>
     </div>
   );
 }

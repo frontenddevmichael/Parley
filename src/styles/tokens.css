@@ -19,7 +19,7 @@
   --hairline: rgba(16, 16, 20, 0.06); /* chart grids only; never used as a UI border */
   --text-1: #111113;
   --text-2: #52525c;
-  --text-3: #737380;
+  --text-3: #6b6b78;
   --ink: #111113;
   --ink-text: #ffffff;
   --accent: #111113;
@@ -62,7 +62,7 @@
   --hairline: rgba(255, 255, 255, 0.06);
   --text-1: #f4f4f5;
   --text-2: #a1a1aa;
-  --text-3: #80808b;
+  --text-3: #8b8b96;
   --ink: #f4f4f5;
   --ink-text: #111113;
   --accent: #f4f4f5;
