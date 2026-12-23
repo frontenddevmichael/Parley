@@ -1,6 +1,5 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { authTables } from "@convex-dev/auth/server";
 
 const role = v.union(v.literal("owner"), v.literal("admin"), v.literal("editor"), v.literal("viewer"));
 export const channelKind = v.union(
@@ -23,11 +22,15 @@ export const factCategory = v.union(
 );
 
 export default defineSchema({
-  ...authTables,
-
-  // Convex Auth's users table, extended with the Clerk identity link.
+  // App users. Clerk is the only sign-in provider; clerkId links the Clerk identity.
   users: defineTable({
-    ...authTables.users.validator.fields,
+    name: v.optional(v.string()),
+    image: v.optional(v.string()),
+    email: v.optional(v.string()),
+    emailVerificationTime: v.optional(v.number()),
+    phone: v.optional(v.string()),
+    phoneVerificationTime: v.optional(v.number()),
+    isAnonymous: v.optional(v.boolean()),
     clerkId: v.optional(v.string()),
   })
     .index("email", ["email"])

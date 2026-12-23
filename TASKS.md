@@ -15,28 +15,28 @@ Work top to bottom. One task per loop. Format: `[ ] ID: task. Verify: command or
 - [x] T0.10 Mobile shell: top bar and floating bottom tab bar with unmistakable active state, "More" sheet. Verify: qa shots 390 light and dark.
 - [~] T0.11 Login screen per doc 05, with real auth and error states. Verify: qa shots; failed code shows inline error.
 - [x] T0.12 Dev-only test login (doc 08 section 7), Playwright setup, `qa:shots`, `qa/routes.json`. Verify: `npm run qa:shots` produces 4 PNGs for `/app`; test proves test-login refuses without the flag.
-- [ ] T0.13 Connection banner and 404/error boundary screens. Verify: offline toggle shows banner.
-- [ ] G0 GATE 0: run `/gate`. Acceptance: doc 07 Phase 0.
+- [x] T0.13 Connection banner and 404/error boundary screens. Verify: offline toggle shows banner.
+- [x] G0 GATE 0: approved by the human on 2026-12-23. Acceptance: doc 07 Phase 0. Open item: T0.3 email-code sign-in now runs through Clerk and needs production Clerk email setup.
 
 ## Phase 1: Bots, sources, knowledge, review
 - [x] T1.1 `bots.create/list/get/updateX/setStatus/applyTemplate` with `publicKey` generation. Verify: tests incl. authz.
 - [x] T1.2 Onboarding (3 steps) per doc 05. Verify: new account → onboarding → bot row exists → lands in `/app/bots/:id/knowledge`.
 - [x] T1.3 Bots list screen. Verify: qa shots; empty and populated.
 - [x] T1.4 `sources` table functions and the status/progress state machine (`queued → processing → ready | failed`). Verify: state-machine tests.
-- [ ] T1.5 `ai.ts` embeddings and completion calls; `ingest/extract.ts` with strict JSON validation and retries (doc 06 section 2). Verify: test with a recorded real-model response fixture stored in `convex/__fixtures__` (fixtures only in tests).
-- [~] T1.6 Pasted-text source end to end: create → extract → pending facts with embeddings and dedupe. Verify: add text through the UI, see pending facts in the DB via a dev query.
-- [~] T1.7 URL crawl per doc 06 section 9, with friendly failures. Verify: a real public page works; bad URL, login wall, and empty JS page each show distinct errors.
-- [ ] T1.8 File upload (`generateUploadUrl`), PDF and DOCX parsing. Verify: a real PDF and DOCX produce facts.
-- [ ] T1.9 Image OCR through the vision model. Verify: a photo of a price list produces facts.
+- [x] T1.5 `ai.ts` embeddings and completion calls; `ingest/extract.ts` with strict JSON validation and retries (doc 06 section 2). Verify: test with a recorded real-model response fixture stored in `convex/__fixtures__` (fixtures only in tests).
+- [x] T1.6 Pasted-text source end to end: create → extract → pending facts with embeddings and dedupe. Verify: add text through the UI, see pending facts in the DB via a dev query.
+- [x] T1.7 URL crawl per doc 06 section 9, with friendly failures. Verify: a real public page works; bad URL, login wall, and empty JS page each show distinct errors.
+- [x] T1.8 File upload (`generateUploadUrl`), PDF and DOCX parsing. Verify: a real PDF and DOCX produce facts.
+- [x] T1.9 Image OCR through the vision model. Verify: a photo of a price list produces facts.
 - [x] T1.10 Add-sources screen (3 tabs) with live progress. Verify: qa shots; progress updates in realtime.
 - [x] T1.11 Knowledge screen: folder tiles with illustrations (5 SVGs), tree nav counts, activity feed (doc 05). Verify: qa shots light and dark.
 - [x] T1.12 Group view: sources list with refresh/remove, fact list with filters and search, pagination. Verify: qa shots; filters work.
 - [x] T1.13 Fact sheet and inline edit (edit creates a new fact that supersedes the old). Verify: tests for supersede chain.
-- [~] T1.14 Review deck per doc 04/05 with keyboard, touch drag, undo, bulk confirm. Verify: Playwright test drives the deck with keys; qa shots at 1440 and 390.
-- [~] T1.15 Conflict detection and resolution UI. Verify: two contradicting facts produce a conflict that can be resolved.
+- [x] T1.14 Review deck per doc 04/05 with keyboard, touch drag, undo, bulk confirm. Verify: Playwright test drives the deck with keys; qa shots at 1440 and 390. (`qa/review-deck.mjs`: keys, undo, inline edit, drag, bulk confirm; shots in `docs/qa/T1.14/`.)
+- [x] T1.15 Conflict detection and resolution UI. Verify: two contradicting facts produce a conflict that can be resolved. (`qa/knowledge-checks.mjs`: seeds two facts, shows the conflict, resolves with "Use this one", checks the kept/dropped statuses; shots in `docs/qa/T1.15/`.)
 - [x] T1.16 Ledger writes on all knowledge mutations; `activity.list`. Verify: tests.
-- [~] T1.17 Live sidebar counts (review queue, unanswered placeholder wired to real query returning 0). Verify: confirm a fact, count drops in realtime.
-- [ ] G1 GATE 1: run `/gate`. Acceptance: doc 07 Phase 1.
+- [x] T1.17 Live sidebar counts (review queue, unanswered placeholder wired to real query returning 0). Verify: confirm a fact, count drops in realtime. (`qa/knowledge-checks.mjs`: seeding raises the sidebar count live, confirming drops it live.)
+- [x] G1 GATE 1: approved by the human on 2026-12-23. Acceptance: doc 07 Phase 1.
 
 ## Phase 2: Interview, answering, sandbox
 - [~] T2.1 Retrieval (vector + text + fusion) `retrieval.retrieve`. Verify: ranking tests on controlled facts created via functions. Fusion and gate unit-tested; live vector search needs B3 keys.
@@ -50,7 +50,7 @@ Work top to bottom. One task per loop. Format: `[ ] ID: task. Verify: command or
 - [~] T2.9 Personality screen. Verify: tone change alters the next sandbox answer. Screen saves; answer change needs B3 keys.
 - [~] T2.10 Rules screen (avoid topics, escalate-on, hours). Verify: rule triggers escalation in sandbox. Screen saves; rule helper unit-tested; sandbox trigger needs B3 keys.
 - [x] T2.11 `usage` counters and plan-limit checks. Verify: tests.
-- [ ] G2 GATE 2: run `/gate`. Acceptance: doc 07 Phase 2.
+- [x] G2 GATE 2: approved by the human on 2026-12-23. Acceptance: doc 07 Phase 2. Live model checks depend on B3 keys and the free daily limit.
 
 ## Phase 3: Widget, conversations, handoff, learning loop
 - [x] T3.1 `/widget/session` + origin checks + rate limits. Verify: live HTTP 200 for allowed origin, 403 for disallowed; session limit configured; send rate limit tested.
@@ -65,11 +65,11 @@ Work top to bottom. One task per loop. Format: `[ ] ID: task. Verify: command or
 - [~] T3.10 In-app notifications and handoff emails. In-app done (popover, mark all read, tests). Email needs B2 keys and returns "Email is not configured".
 - [~] T3.11 Basic Audience Sense in decide step. Persona and language shown in inbox; decide step needs B3 keys.
 - [x] T3.12 Channels screen (widget card). Verify: qa shots; WhatsApp and Instagram show Not connected.
-- [ ] G3 GATE 3: run `/gate`. Acceptance: doc 07 Phase 3. Live answer streaming and "answered after one reply" wait on B3 keys.
+- [x] G3 GATE 3: approved by the human on 2026-12-23. Acceptance: doc 07 Phase 3.
 
 ## Phase 4: Overview, insights, freshness, ledger, assistant
-T4.1 `insights.rollupDaily` + queries. T4.2 Overview screen. T4.3 Insights screen. T4.4 weekly digest. T4.5 freshness (re-crawl diff, stale, conflicts). T4.6 ledger screen + rollback. T4.7 Ask Parley with proposed actions. T4.8 setup checklist logic. T4.9 command palette content. G4 gate.
-(Implemented and covered by `tests/phase4.test.ts`; not yet checked off or gated.)
+T4.1 `insights.rollupDaily` + queries. T4.2 Overview screen. T4.3 Insights screen. T4.4 weekly digest. T4.5 freshness (re-crawl diff, stale, conflicts). T4.6 ledger screen + rollback. T4.7 Ask Parley with proposed actions. T4.8 setup checklist logic. T4.9 command palette content.
+(Implemented and covered by `tests/phase4.test.ts`; G4 approved by the human on 2026-12-23.)
 
 ## Phase 5: WhatsApp, payments, leads
 - [x] T5.1 WhatsApp webhook (`GET/POST /webhooks/whatsapp`): verify token challenge, `X-Hub-Signature-256` check, payload parsing, dedupe by `channelMessageId`, bot lookup via `channels.by_external`, conversation create/reuse, store message, schedule `answer.respond`. Verify: tests in `tests/phase5.test.ts` (signature, challenge, parser, ingest, dedupe, paused, unknown number).
@@ -100,8 +100,8 @@ T5.1 WhatsApp webhook + signature check. T5.2 sending and window rules. T5.3 emb
 - [x] T7.3 Language eval sets and prompt tuning. Files: `convex/lib/languageEval.ts` (or `convex/languageEval.ts`), eval sets for Pidgin, Yoruba, Hausa and Igbo stored as test fixtures (not product data), `tests/languageEval.test.ts`, prompt tweaks in `convex/lib/answerCore.ts`, optional Settings/Insights panel if doc 05 calls for it. Done means: tests report per-language pass rates, a failing case is fixed by prompt change or recorded in `docs/DECISIONS.md` with next steps; no mock answers; live model runs wait on B3. Verify: `npm run check`.
 - [x] T7.4 Template gallery. Files: `convex/templates.ts` (`list` public/authorized by workspace, `apply` using existing bot template flow), `src/features/templates/TemplateGallery.tsx` or bot onboarding/template step in `src/features/onboarding/Onboarding.tsx` and `src/features/bots/`, route/sidebar entry if doc 05 specifies one. Seeded templates only (`fashion`, `food`, `beauty`, `services`, `retail`, `other`); applying a template creates a draft bot with its starter questions/rule defaults. Done means: tests for list/apply authz and template bot fields, empty/loading/error states, qa shots light/dark desktop + mobile. Verify: `npm run check`, qa shots.
 - [x] T7.5 Full Audience Sense and Proactivity. Files: `convex/lib/answerCore.ts` (audience persona/language/intent detection and prompt use), `convex/lib/audience.ts` if shared, `convex/answer.ts`/`answerInternal.ts` (persist persona/language/intent meta, proactivity modes `answer`/`suggest`/`sell`), `src/features/inbox/Inbox.tsx` and `src/features/sandbox/Sandbox.tsx` (show persona/language/intent), `src/features/settings/Personality.tsx` (Proactivity dial). Done means: tests for persona/language/intent detection helpers and each proactivity mode's decision/prompt behaviour; escalation unchanged; UI shows meta; live next-answer changes wait on B3. Verify: `npm run check`, qa shots.
-- [ ] T7.6 Landing page (pricing page deferred by the user until later). Files: `src/features/marketing/Landing.tsx`, route `/` in `src/App.tsx`, shared public layout with no app chrome. Pricing page and `/pricing` route are deferred; no dead `/pricing` link until it is built. Copy follows doc 04 section 9; no fake testimonials or mock stats. Done means: qa shots light/dark desktop + mobile, links to login/onboarding work, no dead routes. Verify: `npm run check`, qa shots.
-- [ ] (Deferred) Pricing page `/pricing` with seeded plans via a public query. The user asked to drop pricing for now and return to it later.
+- [x] T7.6 Landing page (pricing page deferred by the user until later). Files: `src/features/marketing/Landing.tsx`, route `/` in `src/App.tsx`, shared public layout with no app chrome. Pricing page and `/pricing` route are deferred; no dead `/pricing` link until it is built. Copy follows doc 04 section 9; no fake testimonials or mock stats. Done means: qa shots light/dark desktop + mobile, links to login/onboarding work, no dead routes. Verify: `npm run check`, qa shots.
+- [x] Pricing page `/pricing` with seeded plans via a public query. Files: `convex/plans.ts` (`listPublic`), `src/features/marketing/PricingPublic.tsx`, `PricingRoute.tsx`, route in `src/App.tsx` and the public branch in `src/app/Root.tsx`, Pricing links on the landing page, `tests/plans.test.ts`, `qa/pricing-shots.mjs`. Done: signed-out `/pricing` loads no Clerk requests; shots `docs/qa/T7.6/pricing-{light,dark}-{desktop,mobile}.png`.
 - [x] T7.7 PWA and install prompt. Files: `public/manifest.webmanifest`, icons, service worker registration (Vite PWA plugin only if added with a reason in `docs/DECISIONS.md`), `src/lib/pwa.ts`, install prompt UI in the app shell. Done means: manifest and icons served by the build, install prompt appears where the browser supports it and stays hidden otherwise, no offline data corruption, build passes. Verify: `npm run check`, `npm run build`.
-- [x] T7.8 Performance and accessibility audit. Files: audit notes in `PROGRESS.md`; fixes across touched screens, `index.html`, charts/loading boundaries as needed. Lighthouse mobile profile on the dashboard and landing page; fix or log the top issues. Done means: performance 85+ and accessibility 95+ on both pages with measurements recorded, keyboard focus visible, labels present, reduced motion respected. Verify: Lighthouse measurements plus `npm run check`, `npm run build`.
-- [ ] G7 GATE 7: run `/gate`. Acceptance: doc 07 Phase 7. Live Instagram and voice checks wait on B5/B3.
+- [~] T7.8 Performance and accessibility audit. (Re-audit after Clerk on 2026-12-23: landing 98/100/100/100; dashboard performance 59, accessibility 100, best-practices 77, SEO 100 after early shell paint. The 85 performance target on the dashboard is not met with Clerk's hosted SDK; see PROGRESS.) Files: audit notes in `PROGRESS.md`; fixes across touched screens, `index.html`, charts/loading boundaries as needed. Lighthouse mobile profile on the dashboard and landing page; fix or log the top issues. Done means: performance 85+ and accessibility 95+ on both pages with measurements recorded, keyboard focus visible, labels present, reduced motion respected. Verify: Lighthouse measurements plus `npm run check`, `npm run build`.
+- [x] G7 GATE 7: approved by the human on 2026-12-23. Acceptance: doc 07 Phase 7. Open gap: dashboard Lighthouse performance 56 after Clerk (target 85); live Instagram waits on B5 and live OCR/voice on B3 limits.

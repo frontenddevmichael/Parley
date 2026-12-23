@@ -155,6 +155,49 @@ export async function fetchPhoneNumberProfile(opts: {
   }
 }
 
+export type WhatsAppWabaPhoneNumber = {
+  id: string;
+  displayPhoneNumber: string;
+  verifiedName: string;
+};
+
+/** List the business phone numbers attached to a WhatsApp Business Account. */
+export async function fetchWabaPhoneNumbers(opts: {
+  wabaId: string;
+  accessToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<WhatsAppWabaPhoneNumber[]> {
+  const params = new URLSearchParams({
+    fields: "id,display_phone_number,verified_name",
+    access_token: opts.accessToken,
+  });
+  const doFetch = opts.fetchImpl ?? fetch;
+  const response = await doFetch(
+    `${graphBase()}/${encodeURIComponent(opts.wabaId)}/phone_numbers?${params.toString()}`,
+  );
+  const bodyText = await response.text();
+  if (!response.ok) {
+    throw new Error(`WhatsApp could not read the phone numbers: ${metaDetail(response.status, bodyText)}`);
+  }
+  let data: {
+    data?: Array<{ id?: string; display_phone_number?: string; verified_name?: string }>;
+  } = {};
+  try {
+    data = JSON.parse(bodyText) as typeof data;
+  } catch {
+    data = {};
+  }
+  return (data.data ?? [])
+    .filter((row): row is { id: string; display_phone_number?: string; verified_name?: string } =>
+      typeof row.id === "string" && row.id.length > 0,
+    )
+    .map((row) => ({
+      id: row.id,
+      displayPhoneNumber: row.display_phone_number?.trim() ?? "",
+      verifiedName: row.verified_name?.trim() ?? "",
+    }));
+}
+
 export type SendWhatsAppResult = { messageId: string };
 
 /**

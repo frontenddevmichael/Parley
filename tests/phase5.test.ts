@@ -652,6 +652,83 @@ describe("phase 5: WhatsApp connect flow", () => {
     expect(await decrypt(after.secrets[0], TEST_ENCRYPTION_KEY)).toBe("wa-live-token-2");
   });
 
+  test("connect resolves the phone number from the WABA when signup shares only waba_id", async () => {
+    const t = setup();
+    stubWhatsAppConfig();
+    const { owner, botId } = await seedPlainBot(t);
+    const responses = [
+      { access_token: "wa-live-token" },
+      {
+        data: [
+          { id: "9876543210", display_phone_number: "+234 801 111 2222", verified_name: "Maison Ola" },
+        ],
+      },
+      { display_phone_number: "+234 801 111 2222", verified_name: "Maison Ola" },
+    ];
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(responses.shift()), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await asUser(t, owner).action(api.channels.whatsapp.connect, {
+      botId: botId as never,
+      code: "signup-code",
+      wabaId: "5555555555",
+    });
+    expect(result).toMatchObject({
+      phoneNumberId: "9876543210",
+      displayName: "Maison Ola (+234 801 111 2222)",
+    });
+    const urls = (fetchMock.mock.calls as unknown as Array<[string]>).map((call) => String(call[0]));
+    expect(urls[1]).toContain("https://graph.facebook.com/v21.0/5555555555/phone_numbers?");
+    expect(urls[1]).toContain("access_token=wa-live-token");
+
+    const state = await t.run(async (ctx) => ({
+      channels: await ctx.db.query("channels").collect(),
+      secrets: await ctx.db.query("channelSecrets").collect(),
+    }));
+    expect(state.channels).toHaveLength(1);
+    expect(state.channels[0]).toMatchObject({
+      kind: "whatsapp",
+      status: "connected",
+      externalAccountId: "9876543210",
+    });
+    expect(state.secrets).toHaveLength(1);
+  });
+
+  test("a WABA without phone numbers fails with a readable error", async () => {
+    const t = setup();
+    stubWhatsAppConfig();
+    const { owner, botId } = await seedPlainBot(t);
+    const responses = [{ access_token: "wa-live-token" }, { data: [] }];
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify(responses.shift()), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      asUser(t, owner).action(api.channels.whatsapp.connect, {
+        botId: botId as never,
+        code: "signup-code",
+        wabaId: "5555555555",
+      }),
+    ).rejects.toThrow(/no phone number/);
+    const state = await t.run(async (ctx) => ({
+      channels: await ctx.db.query("channels").collect(),
+      secrets: await ctx.db.query("channelSecrets").collect(),
+    }));
+    expect(state.channels).toHaveLength(1);
+    expect(state.channels[0]).toMatchObject({ status: "error" });
+    expect(state.channels[0].error).toMatch(/no phone number/);
+    expect(state.secrets).toHaveLength(0);
+  });
+
   test("a failed connect stores a readable error and enforces editor access", async () => {
     const t = setup();
     stubWhatsAppConfig();

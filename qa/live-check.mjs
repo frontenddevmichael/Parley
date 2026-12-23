@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { clerkSignIn } from "./_auth.mjs";
 import { ConvexHttpClient } from "convex/browser";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -19,9 +20,7 @@ const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Use the test account (dev only)" }).click();
-  await page.waitForURL("**/app", { timeout: 20000 });
+  await clerkSignIn(page, { base: BASE });
   await page.waitForTimeout(1200);
   const state = await context.storageState();
   const jwt = state.origins.flatMap((o) => o.localStorage).find((item) => item.name.startsWith("__convexAuthJWT_"))?.value;

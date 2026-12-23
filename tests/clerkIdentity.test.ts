@@ -77,11 +77,15 @@ describe("Clerk identity mapping during the migration", () => {
     expect(await as.query(internal.identity.resolve, {})).toBe(userId);
   });
 
-  test("a Convex Auth identity has nothing to sync", async () => {
+  test("an identity from another issuer has nothing to sync", async () => {
     const t = setup();
-    const userId = await createUser(t, "dayo@example.com");
-
-    const result = await t.withIdentity({ subject: userId }).mutation(api.users.syncClerk, {});
+    const result = await t
+      .withIdentity({
+        subject: "someone",
+        issuer: "https://other.example",
+        tokenIdentifier: "https://other.example|someone",
+      })
+      .mutation(api.users.syncClerk, {});
     expect(result).toBeNull();
   });
 });

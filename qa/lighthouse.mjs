@@ -67,10 +67,12 @@ try {
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
   const context = browser.contexts()[0];
   const page = context.pages()[0] ?? (await context.newPage());
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Use the test account (dev only)" }).click();
-  await page.waitForURL("**/app", { timeout: 20000 });
-  await page.waitForTimeout(1500);
+  // Reuse the Clerk QA session saved by qa/clerk-login.mjs / qa/review-deck.mjs.
+  const storage = JSON.parse(readFileSync(path.join(process.cwd(), "qa/storageState.json"), "utf8"));
+  await context.addCookies(storage.cookies);
+  await page.goto(`${BASE}/app`, { waitUntil: "domcontentloaded" });
+  await page.waitForURL("**/app**", { timeout: 20000 }).catch(() => {});
+  await page.waitForTimeout(2500);
   console.log("logged_in", page.url());
   await browser.close().catch(() => {});
   // connectOverCDP close can close the browser; launch a fresh logged-in profile is not possible, so check.

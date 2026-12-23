@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useAction, useMutation, useQuery } from "convex/react";
+import { useAction, useConvexAuth, useMutation, useQuery } from "convex/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Check, ChevronRight, Clock, Microphone, Plus, X } from "@/components/icons";
@@ -35,7 +35,8 @@ function relativeTime(timestamp: number): string {
  * Ask tab); open it is a small non-modal window above the page.
  */
 export function AskDock({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const current = useQuery(api.workspaces.current);
+  const { isAuthenticated } = useConvexAuth();
+  const current = useQuery(api.workspaces.current, isAuthenticated ? {} : "skip");
   const workspaceId = current?.workspace._id;
   const [activeThreadId, setActiveThreadId] = useState<Id<"assistantThreads"> | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);

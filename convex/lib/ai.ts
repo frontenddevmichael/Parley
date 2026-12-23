@@ -251,6 +251,95 @@ export async function* stream(
   yield { type: "done", inputTokens, outputTokens };
 }
 
+export type VisionOptions = {
+  model: string;
+  system?: string;
+  prompt: string;
+  imageDataUrl: string;
+  maxTokens?: number;
+};
+
+export function parseDataUrl(dataUrl: string): { mime: string; base64: string } | null {
+  const match = dataUrl.match(/^data:([^;,]+);base64,(.+)$/s);
+  if (!match) return null;
+  return { mime: match[1], base64: match[2] };
+}
+
+/** Sends one image plus a text prompt to the chat provider's vision support (OpenRouter or Anthropic). */
+export async function completeVision(opts: VisionOptions): Promise<{ text: string }> {
+  const provider = chatProvider();
+  if (provider.kind === "openrouter") {
+    const messages: Array<{ role: "system" | "user"; content: unknown }> = [];
+    if (opts.system) messages.push({ role: "system", content: opts.system });
+    messages.push({
+      role: "user",
+      content: [
+        { type: "text", text: opts.prompt },
+        { type: "image_url", image_url: { url: opts.imageDataUrl } },
+      ],
+    });
+    const response = await fetch(provider.url, {
+      method: "POST",
+      headers: openRouterHeaders(provider.apiKey),
+      body: JSON.stringify({
+        model: opts.model,
+        max_tokens: opts.maxTokens ?? 1500,
+        reasoning: { enabled: false },
+        messages,
+      }),
+    });
+    if (!response.ok) {
+      const body = await response.text();
+      if (response.status === 429) {
+        throw new Error("Parley has reached today's model limit. Try again later, or ask an admin to add provider credits.");
+      }
+      throw new Error(`AI provider error (${response.status}): ${body.slice(0, 200)}`);
+    }
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string | null } }>;
+      error?: { message?: string };
+    };
+    if (data.error?.message) throw new Error(`AI provider error: ${data.error.message.slice(0, 300)}`);
+    const text = data.choices?.[0]?.message?.content;
+    return { text: typeof text === "string" ? text : "" };
+  }
+
+  const image = parseDataUrl(opts.imageDataUrl);
+  if (!image) throw new Error("The image data could not be read. Upload the image again.");
+  const response = await fetch(provider.url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": provider.apiKey,
+      "anthropic-version": ANTHROPIC_VERSION,
+    },
+    body: JSON.stringify({
+      model: opts.model,
+      max_tokens: opts.maxTokens ?? 1500,
+      ...(opts.system ? { system: opts.system } : {}),
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: image.mime, data: image.base64 } },
+            { type: "text", text: opts.prompt },
+          ],
+        },
+      ],
+    }),
+  });
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`AI provider error (${response.status}): ${body.slice(0, 300)}`);
+  }
+  const data = (await response.json()) as { content?: Array<{ type: string; text?: string }> };
+  const text = (data.content ?? [])
+    .filter((block) => block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text)
+    .join("");
+  return { text };
+}
+
 export async function embed(texts: string[]): Promise<EmbedResult> {
   const apiKey = process.env.EMBEDDINGS_API_KEY ?? process.env.OPENROUTER_API_KEY;
   if (!apiKey) throw new AiNotConfiguredError("EMBEDDINGS_API_KEY");

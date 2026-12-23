@@ -1,4 +1,3 @@
-import { getAuthUserId as getConvexAuthUserId } from "@convex-dev/auth/server";
 import { makeFunctionReference } from "convex/server";
 import { env } from "../_generated/server";
 import type { ActionCtx, MutationCtx, QueryCtx } from "../_generated/server";
@@ -18,17 +17,13 @@ export function clerkIssuer(): string | null {
 }
 
 /**
- * Resolve the signed-in identity to a users row.
- *
- * During the Clerk migration both providers are accepted: a Convex Auth session
- * first, then a Clerk identity matched by clerkId (or by verified email until
- * users.syncClerk persists the link). After cutover, only the Clerk branch stays.
+ * Resolve the signed-in Clerk identity to a users row: by clerkId first, then
+ * by verified email until users.syncClerk persists the link. Any other issuer
+ * (including a missing Clerk configuration) is treated as signed out.
  */
 export async function getAuthUserId(ctx: DataCtx | ActionCtx): Promise<Id<"users"> | null> {
   const identity = await ctx.auth.getUserIdentity();
-  const isClerk = identity !== null && identity.issuer === clerkIssuer();
-
-  if (!isClerk) return await getConvexAuthUserId(ctx);
+  if (identity === null || identity.issuer !== clerkIssuer()) return null;
 
   if (!("db" in ctx)) return await ctx.runQuery(resolveIdentity, {});
 

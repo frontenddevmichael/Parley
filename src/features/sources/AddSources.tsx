@@ -61,6 +61,7 @@ export function AddSources() {
     setError(null);
     setBusy(true);
     try {
+      if (files.length > 10) throw new Error("Upload 10 files at a time or fewer.");
       for (const file of files) {
         if (file.size > 15 * 1024 * 1024) throw new Error(`${file.name} is larger than 15 MB.`);
         setUploading(file.name);
@@ -175,14 +176,14 @@ export function AddSources() {
                 id="source-files"
                 type="file"
                 multiple
-                accept=".pdf,.docx,.txt,.md,image/png,image/jpeg"
+                accept=".pdf,.docx,.txt,.md,image/png,image/jpeg,image/webp"
                 className="sr-only"
                 disabled={!canEdit || busy}
                 onChange={(e) => void onFiles(e)}
               />
             </label>
             <p className="text-[12px] text-[var(--text-3)]">
-              Uploads are stored privately. Reading files and photos arrives with the AI pipeline keys.
+              Uploads are stored privately. Parley reads PDF, DOCX, text files and photos into facts for your review.
             </p>
           </>
         )}

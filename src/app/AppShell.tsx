@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { Outlet, useLocation, useNavigate, Navigate } from "react-router-dom";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
@@ -71,12 +71,14 @@ function TabLink({ item, active, count = 0 }: { item: NavItem; active: boolean; 
   );
 }
 
-export function AppShell() {
+export function AppShell({ syncing = false }: { syncing?: boolean } = {}) {
   const { isLoading, isAuthenticated } = useConvexAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const current = useQuery(api.workspaces.current);
-  const me = useQuery(api.users.me);
+  // Auth-gated queries stay skipped until Clerk has a Convex token, so the
+  // shell can paint while sign-in is still resolving.
+  const current = useQuery(api.workspaces.current, isAuthenticated ? {} : "skip");
+  const me = useQuery(api.users.me, isAuthenticated ? {} : "skip");
   const { signOut } = useClerk();
   const { theme, setTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -183,23 +185,10 @@ export function AppShell() {
     return "Parley";
   }, [location.pathname]);
 
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen bg-[var(--bg-canvas)]">
-        <div className="hidden w-[264px] flex-col gap-4 bg-[var(--bg-sidebar)] p-4 md:flex">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-        </div>
-        <div className="flex-1 p-8">
-          <Skeleton className="h-10 w-64" />
-          <Skeleton className="mt-6 h-32 w-full" />
-        </div>
-      </div>
-    );
-  }
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  // While Clerk resolves (or syncClerk is still running) the shell paints
+  // with its real chrome text and a skeleton in place of the page content.
+  const pending = isLoading || syncing;
+  if (!pending && !isAuthenticated) return <Navigate to="/login" replace />;
 
   const cycleTheme = () => {
     const next: ThemeChoice = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
@@ -395,9 +384,19 @@ export function AppShell() {
 
           <main className="mx-auto w-full max-w-[1120px] flex-1 px-5 pb-32 pt-6 md:px-8 md:pb-10 md:pt-8">
             <InstallPrompt />
-            <BlurFade key={location.pathname}>
-              <Outlet context={{ firstName }} />
-            </BlurFade>
+            {pending ? (
+              <div className="flex flex-col gap-4">
+                <Skeleton className="h-8 w-56" />
+                <Skeleton className="h-32 w-full" />
+                <Skeleton className="h-64 w-full" />
+              </div>
+            ) : (
+              <BlurFade key={location.pathname}>
+                <Suspense fallback={<Skeleton className="h-40 w-full" />}>
+                  <Outlet context={{ firstName }} />
+                </Suspense>
+              </BlurFade>
+            )}
           </main>
         </div>
       </div>

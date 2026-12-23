@@ -4,6 +4,13 @@ import { internal } from "../_generated/api";
 import { complete, embed, cosineSimilarity, AiNotConfiguredError, hasChatProviderKey, embeddingsConfigured } from "../lib/ai";
 import { FACT_CATEGORIES, type FactCategory } from "../lib/validators";
 import { wrapDataBlock } from "../lib/promptWrap";
+import {
+  MAX_CRAWL_PAGES,
+  extractSameOriginLinks,
+  isAllowedByRobots,
+  parseRobotsDisallow,
+  pathPriority,
+} from "../lib/crawl";
 
 const CHUNK_CHARS = 6000;
 const CHUNK_OVERLAP = 400;
@@ -87,7 +94,14 @@ async function stripHtml(html: string): Promise<string> {
     .trim();
 }
 
-async function readUrl(url: string): Promise<{ text: string; hash: string }> {
+async function hashText(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function readUrl(url: string): Promise<{ text: string; hash: string; links: string[] }> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10_000);
   let response: Response;
@@ -113,15 +127,30 @@ async function readUrl(url: string): Promise<{ text: string; hash: string }> {
     throw new Error("This link is not a web page. Use Files to upload a document instead.");
   }
   const body = await response.text();
-  const text = contentType.includes("text/plain") ? body.trim() : await stripHtml(body);
+  const isPlain = contentType.includes("text/plain");
+  const text = isPlain ? body.trim() : await stripHtml(body);
   if (text.length < 80) {
     throw new Error("This page has almost no readable text. Paste the text or upload a PDF instead.");
   }
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  const hash = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return { text, hash };
+  const links = isPlain ? [] : extractSameOriginLinks(body, url);
+  return { text, hash: await hashText(text), links };
+}
+
+async function loadRobots(origin: string): Promise<string[]> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5_000);
+  try {
+    const response = await fetch(`${origin}/robots.txt`, {
+      signal: controller.signal,
+      headers: { "user-agent": "ParleyBot/1.0 (+https://parley.app/bot)" },
+    });
+    if (!response.ok) return [];
+    return parseRobotsDisallow(await response.text());
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export const extractSource = internalAction({
@@ -148,20 +177,64 @@ export const extractSource = internalAction({
         );
       }
       const page = await readUrl(source.url);
+      let totalPages = 1;
+      let combinedText = page.text;
+      const budget = Math.max(0, Math.min(pageLimit.limit - pageLimit.used - 1, MAX_CRAWL_PAGES - 1));
+      if (budget > 0 && page.links.length > 0) {
+        const origin = new URL(source.url).origin;
+        const robots = await loadRobots(origin);
+        const visited = new Set<string>([new URL(source.url).href]);
+        const queue: Array<{ url: string; depth: number }> = page.links
+          .filter((link) => !visited.has(link))
+          .map((url) => ({ url, depth: 1 }));
+        queue.sort((a, b) => pathPriority(a.url) - pathPriority(b.url));
+        while (queue.length > 0 && totalPages - 1 < budget) {
+          const next = queue.shift()!;
+          if (visited.has(next.url)) continue;
+          visited.add(next.url);
+          if (!isAllowedByRobots(next.url, robots)) continue;
+          try {
+            const sub = await readUrl(next.url);
+            totalPages += 1;
+            combinedText += `\n\n${sub.text}`;
+            if (next.depth < 2) {
+              for (const link of sub.links) {
+                if (!visited.has(link)) queue.push({ url: link, depth: next.depth + 1 });
+              }
+              queue.sort((a, b) => pathPriority(a.url) - pathPriority(b.url));
+            }
+          } catch {
+            // A broken subpage does not discard the pages that loaded.
+          }
+        }
+      }
       await ctx.runMutation(internal.usage.increment, {
         workspaceId: source.workspaceId,
-        pagesCrawled: 1,
+        pagesCrawled: totalPages,
       });
-      text = page.text;
+      text = combinedText;
       contentHash = page.hash;
-      pageCount = 1;
+      pageCount = totalPages;
     } else if (source.kind === "file" || source.kind === "image") {
-      await ctx.runMutation(internal.sources.setStatus, {
-        sourceId: source._id,
-        status: "failed",
-        error: "File and image reading is not connected yet. Paste the text for now.",
-      });
-      return;
+      if (!source.storageId) {
+        await ctx.runMutation(internal.sources.setStatus, {
+          sourceId: source._id,
+          status: "failed",
+          error: "The uploaded file is missing. Upload it again.",
+        });
+        return;
+      }
+      const parsed: { text: string; pageCount: number } = await ctx.runAction(
+        internal.ingest.documents.readDocument,
+        {
+          storageId: source.storageId,
+          mime: source.mime,
+          title: source.title,
+        },
+      );
+      text = parsed.text;
+      pageCount = parsed.pageCount;
+      contentHash = await hashText(text);
     }
 
     if (!text.trim()) {

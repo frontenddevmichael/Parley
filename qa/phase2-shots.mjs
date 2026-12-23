@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { clerkSignIn } from "./_auth.mjs";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -19,9 +20,7 @@ try {
   await context.addInitScript(() => localStorage.setItem("parley.theme", "light"));
   const page = await context.newPage();
   page.on("pageerror", (e) => console.log("PAGEERROR:", e.message.slice(0, 200)));
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Use the test account (dev only)" }).click();
-  await page.waitForURL("**/app", { timeout: 20000 });
+  await clerkSignIn(page, { base: BASE });
 
   await page.goto(`${BASE}/app/bots`, { waitUntil: "networkidle" });
   await page.waitForTimeout(1500);

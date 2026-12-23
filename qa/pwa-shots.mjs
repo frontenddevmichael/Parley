@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { clerkSignIn } from "./_auth.mjs";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -13,9 +14,7 @@ async function shoot(page, name, wait = 700) {
 }
 
 async function login(page) {
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Use the test account (dev only)" }).click();
-  await page.waitForURL("**/app", { timeout: 20000 });
+  await clerkSignIn(page, { base: BASE });
 }
 
 async function fakeInstallEvent(page) {

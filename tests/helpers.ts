@@ -4,6 +4,10 @@ import { vi } from "vitest";
 import schema from "../convex/schema";
 import { api, internal } from "../convex/_generated/api";
 
+/** Test Clerk issuer. Set before any test stubs env so convex-test reads it live. */
+export const CLERK_ISSUER = "https://parley-test.clerk.accounts.dev";
+if (!process.env.CLERK_JWT_ISSUER_DOMAIN) process.env.CLERK_JWT_ISSUER_DOMAIN = CLERK_ISSUER;
+
 export function setup() {
   const t = convexTest(schema, import.meta.glob("../convex/**/*.ts"));
   rateLimiterTest.register(t);
@@ -17,11 +21,19 @@ export async function createUser(
   const userId = await t.run(async (ctx) => {
     return await ctx.db.insert("users", { email, name: email.split("@")[0] });
   });
+  // The Clerk subject is the users row id, so asUser() resolves by clerkId.
+  await t.run(async (ctx) => {
+    await ctx.db.patch(userId, { clerkId: userId });
+  });
   return userId;
 }
 
 export function asUser(t: ReturnType<typeof setup>, userId: string) {
-  return t.withIdentity({ subject: userId });
+  return t.withIdentity({
+    issuer: CLERK_ISSUER,
+    subject: userId,
+    tokenIdentifier: `${CLERK_ISSUER}|${userId}`,
+  });
 }
 
 export async function createWorkspaceFor(

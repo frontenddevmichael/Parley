@@ -12,6 +12,7 @@ import {
   buildTextPayload,
   exchangeSignupCode,
   fetchPhoneNumberProfile,
+  fetchWabaPhoneNumbers,
   sendWhatsAppPayload,
   uploadWhatsAppMedia,
 } from "./whatsappApi";
@@ -68,7 +69,12 @@ export const overview = query({
 });
 
 export const connect = action({
-  args: { botId: v.id("bots"), code: v.string(), phoneNumberId: v.string() },
+  args: {
+    botId: v.id("bots"),
+    code: v.string(),
+    phoneNumberId: v.optional(v.string()),
+    wabaId: v.optional(v.string()),
+  },
   handler: async (
     ctx,
     args,
@@ -77,8 +83,11 @@ export const connect = action({
     if (!userId) throw new Error("Sign in to continue.");
     const code = args.code.trim();
     if (!code) throw new Error("WhatsApp did not return an authorization code. Try again.");
-    const phoneNumberId = args.phoneNumberId.trim();
-    if (!/^\d{5,30}$/.test(phoneNumberId)) {
+    const phoneArg = (args.phoneNumberId ?? "").trim();
+    const wabaArg = (args.wabaId ?? "").trim();
+    const hasPhone = /^\d{5,30}$/.test(phoneArg);
+    const hasWaba = /^\d{5,30}$/.test(wabaArg);
+    if (!hasPhone && !hasWaba) {
       throw new Error("WhatsApp did not return a phone number. Try again.");
     }
     const prepared: { botId: Id<"bots">; workspaceId: Id<"workspaces"> } = await ctx.runQuery(
@@ -101,6 +110,16 @@ export const connect = action({
         appSecret: process.env.META_APP_SECRET!,
         code,
       });
+      let phoneNumberId = hasPhone ? phoneArg : "";
+      if (!phoneNumberId) {
+        const numbers = await fetchWabaPhoneNumbers({ wabaId: wabaArg, accessToken: token });
+        if (numbers.length === 0) {
+          throw new Error(
+            "This WhatsApp Business Account has no phone number. Add and verify a number in WhatsApp Manager, then connect again.",
+          );
+        }
+        phoneNumberId = numbers[0].id;
+      }
       const profile = await fetchPhoneNumberProfile({ phoneNumberId, accessToken: token });
       const displayName =
         [profile.verifiedName, profile.displayPhoneNumber ? `(${profile.displayPhoneNumber})` : null]

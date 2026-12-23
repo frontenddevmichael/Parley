@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { api } from "../../../convex/_generated/api";
@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Logo } from "@/components/ui/Logo";
 import { Donut, type Segment } from "@/components/charts/ChartKit";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
   BookOpen,
   Bot,
@@ -81,13 +82,17 @@ export function Sidebar({
   const location = useLocation();
   const path = location.pathname;
   const reduce = useReducedMotion();
-  const current = useQuery(api.workspaces.current);
-  const me = useQuery(api.users.me);
+  const { isAuthenticated } = useConvexAuth();
+  const current = useQuery(api.workspaces.current, isAuthenticated ? {} : "skip");
+  const me = useQuery(api.users.me, isAuthenticated ? {} : "skip");
   const workspaceId = current?.workspace._id;
   const bots = useQuery(api.bots.list, workspaceId ? { workspaceId } : "skip");
   const usage = useQuery(api.usage.forWorkspace, workspaceId ? { workspaceId } : "skip");
   const activeBotId = path.match(/\/app\/bots\/([^/]+)/)?.[1] ?? null;
-  const activeBot = useQuery(api.bots.get, activeBotId ? { botId: activeBotId as never } : "skip");
+  const activeBot = useQuery(
+    api.bots.get,
+    isAuthenticated && activeBotId ? { botId: activeBotId as never } : "skip",
+  );
 
   const navigate = useNavigate();
   const removeBot = useMutation(api.bots.remove);
@@ -189,7 +194,18 @@ export function Sidebar({
               Bots
             </SidebarSectionLabel>
           </SidebarItem>
-          {(bots ?? []).length === 0 ? (
+          {bots === undefined ? (
+            <SidebarItem>
+              <div className="flex h-9 items-center" aria-hidden="true">
+                <span className="flex h-full w-[52px] shrink-0 items-center justify-center">
+                  <Skeleton className="h-[18px] w-[18px] rounded-[var(--r-sm)]" />
+                </span>
+                <SidebarLabel collapsed={collapsed} order={5} className="flex min-w-0 flex-1 items-center">
+                  <Skeleton className="h-3 w-24" />
+                </SidebarLabel>
+              </div>
+            </SidebarItem>
+          ) : bots.length === 0 ? (
             <SidebarItem>
               <SidebarLabel
                 collapsed={collapsed}
@@ -203,7 +219,7 @@ export function Sidebar({
               </SidebarLabel>
             </SidebarItem>
           ) : (
-            (bots ?? []).map((bot, index) => {
+            bots.map((bot, index) => {
               const base = `/app/bots/${bot._id}`;
               const isActiveBot = bot._id === activeBotId;
               return (

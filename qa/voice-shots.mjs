@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { clerkSignIn } from "./_auth.mjs";
 import { ConvexHttpClient } from "convex/browser";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, unlinkSync } from "node:fs";
@@ -29,9 +30,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await context.addInitScript(() => localStorage.setItem("parley.theme", "light"));
   const page = await context.newPage();
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Use the test account (dev only)" }).click();
-  await page.waitForURL("**/app", { timeout: 20000 });
+  await clerkSignIn(page, { base: BASE });
   await page.waitForTimeout(1200);
 
   const state = await context.storageState();

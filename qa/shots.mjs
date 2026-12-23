@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { clerkSignIn } from "./_auth.mjs";
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -53,9 +54,7 @@ async function main() {
     if (!process.env.QA_SKIP_LOGIN) {
       const loginContext = await browser.newContext({ viewport: VIEWPORTS.desktop });
       const loginPage = await loginContext.newPage();
-      await loginPage.goto(`${BASE_URL}/login`, { waitUntil: "networkidle" });
-      await loginPage.getByRole("button", { name: "Use the test account (dev only)" }).click();
-      await loginPage.waitForURL("**/app", { timeout: 20000 });
+      await clerkSignIn(loginPage, { base: BASE_URL });
       await loginContext.storageState({ path: STORAGE_STATE });
       await loginContext.close();
     }

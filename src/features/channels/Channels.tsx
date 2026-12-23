@@ -86,7 +86,9 @@ function requestFacebookCode(configId: string): Promise<string> {
   });
 }
 
-function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneNumberId: string }> {
+function requestEmbeddedSignup(
+  configId: string,
+): Promise<{ code: string; phoneNumberId: string; wabaId: string }> {
   return new Promise((resolve, reject) => {
     const fb = window.FB;
     if (!fb) {
@@ -94,8 +96,15 @@ function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneN
       return;
     }
     let phoneNumberId = "";
+    let wabaId = "";
     let finished = false;
     let finishEvent = "";
+    let finishKeys = "";
+    const readId = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+    const asRecord = (value: unknown): Record<string, unknown> | null =>
+      value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : null;
     const onMessage = (event: MessageEvent) => {
       if (
         event.origin !== "https://facebook.com" &&
@@ -105,38 +114,60 @@ function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneN
         return;
       }
       const raw: unknown = event.data;
-      type SignupMessage = { type?: string; event?: string; data?: { phone_number_id?: string } };
-      let data: SignupMessage | null = null;
+      type SignupMessage = { type?: unknown; event?: unknown; data?: unknown };
+      let message: SignupMessage | null = null;
       if (typeof raw === "string") {
         try {
-          data = JSON.parse(raw) as SignupMessage;
+          message = JSON.parse(raw) as SignupMessage;
         } catch {
           return;
         }
       } else if (raw && typeof raw === "object") {
-        data = raw as SignupMessage;
+        message = raw as SignupMessage;
       }
-      if (!data || data.type !== "WA_EMBEDDED_SIGNUP") return;
-      if (data.event === "FINISH" || data.event === "FINISH_ONLY_WABA") {
-        finishEvent = data.event;
-        if (data.data?.phone_number_id) phoneNumberId = data.data.phone_number_id;
+      if (!message || message.type !== "WA_EMBEDDED_SIGNUP") return;
+      const eventName = readId(message.event);
+      // Some Meta flows send the asset payload as a nested JSON string or wrap it in `data`.
+      let payload: unknown = message.data;
+      if (typeof payload === "string") {
+        try {
+          payload = JSON.parse(payload) as unknown;
+        } catch {
+          payload = null;
+        }
       }
-      if (data.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
-        finishEvent = data.event;
+      const record = asRecord(payload);
+      const nested = asRecord(record?.data) ?? record;
+      const phone = readId(nested?.phone_number_id) || readId(nested?.phoneNumberId) || readId(record?.phone_number_id) || readId(record?.phoneNumberId);
+      const waba = readId(nested?.waba_id) || readId(nested?.wabaId) || readId(record?.waba_id) || readId(record?.wabaId);
+      if (eventName === "FINISH" || eventName === "FINISH_ONLY_WABA") {
+        finishEvent = eventName;
+        finishKeys = nested ? Object.keys(nested).join(", ") : "";
+        if (phone) phoneNumberId = phone;
+        if (waba) wabaId = waba;
       }
-      if (data.event === "CANCEL" || data.event === "ERROR") {
+      if (eventName === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
+        finishEvent = eventName;
+        finishKeys = nested ? Object.keys(nested).join(", ") : "";
+        if (waba) wabaId = waba;
+      }
+      if (eventName === "CANCEL" || eventName === "ERROR") {
         finished = true;
         window.removeEventListener("message", onMessage);
-        reject(new Error(data.event === "CANCEL" ? "WhatsApp signup was cancelled." : "WhatsApp signup failed. Try again."));
+        reject(new Error(eventName === "CANCEL" ? "WhatsApp signup was cancelled." : "WhatsApp signup failed. Try again."));
       }
     };
     window.addEventListener("message", onMessage);
 
-    const waitForPhone = async () => {
-      for (let i = 0; i < 80 && !phoneNumberId && finishEvent !== "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"; i++) {
+    const waitForResult = async () => {
+      for (let i = 0; i < 80 && !phoneNumberId && !wabaId && finishEvent !== "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"; i++) {
         await new Promise((done) => window.setTimeout(done, 100));
       }
-      return phoneNumberId;
+      // Give the phone number a moment when the WABA arrives first.
+      for (let i = 0; i < 15 && wabaId && !phoneNumberId && finishEvent !== "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"; i++) {
+        await new Promise((done) => window.setTimeout(done, 100));
+      }
+      return { phoneNumberId, wabaId };
     };
 
     fb.login(
@@ -150,33 +181,30 @@ function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneN
           );
           return;
         }
-        void waitForPhone().then((phone) => {
+        void waitForResult().then((result) => {
           window.removeEventListener("message", onMessage);
-          if (!phone) {
-            if (finishEvent === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
-              reject(
-                new Error(
-                  "WhatsApp connected your WhatsApp Business app number, which Parley does not support. In the signup window, add a new Cloud API phone number instead and try again.",
-                ),
-              );
-              return;
-            }
-            if (finishEvent) {
-              reject(
-                new Error(
-                  "Meta finished the signup without a phone number. In the signup window, complete the phone number step (add and verify a number), then connect again.",
-                ),
-              );
-              return;
-            }
+          if (finishEvent === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
             reject(
               new Error(
-                "Meta did not send the signup result. Keep the signup window open until it closes on its own, then try again.",
+                "WhatsApp connected your WhatsApp Business app number, which Parley does not support. In the signup window, add a new Cloud API phone number instead and try again.",
               ),
             );
             return;
           }
-          resolve({ code, phoneNumberId: phone });
+          if (!result.phoneNumberId && !result.wabaId) {
+            const detail = import.meta.env.DEV
+              ? ` (${finishEvent}${finishKeys ? `; shared: ${finishKeys}` : "; empty asset data"})`
+              : "";
+            reject(
+              new Error(
+                finishEvent
+                  ? `Meta finished the signup without sharing a WhatsApp Business Account or phone number${detail}. Make sure your Meta business portfolio has a WhatsApp Business Account with a verified phone number, then try again.`
+                  : "Meta did not send the signup result. Keep the signup window open until it closes on its own, then try again.",
+              ),
+            );
+            return;
+          }
+          resolve({ code, phoneNumberId: result.phoneNumberId, wabaId: result.wabaId });
         });
       },
       {
@@ -278,8 +306,13 @@ export function Channels() {
     setBusy(true);
     try {
       await loadFacebookSdk(whatsapp.appId);
-      const { code, phoneNumberId } = await requestEmbeddedSignup(whatsapp.configId);
-      await connectWhatsApp({ botId: botId as never, code, phoneNumberId });
+      const { code, phoneNumberId, wabaId } = await requestEmbeddedSignup(whatsapp.configId);
+      await connectWhatsApp({
+        botId: botId as never,
+        code,
+        ...(phoneNumberId ? { phoneNumberId } : {}),
+        ...(wabaId ? { wabaId } : {}),
+      });
     } catch (err) {
       setWaError(err instanceof Error ? err.message : "WhatsApp could not connect. Try again.");
     } finally {
@@ -438,6 +471,21 @@ export function Channels() {
                     Setup needed by an admin before WhatsApp can connect.
                   </p>
                 )}
+                {whatsapp.configured &&
+                  (waStatus === null || waStatus === "disconnected" || waStatus === "error") && (
+                    <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-[var(--text-3)]">
+                      Connecting needs a Meta business portfolio with a WhatsApp Business Account and a verified
+                      phone number.{" "}
+                      <a
+                        href="https://business.facebook.com/wa/manage/phone-numbers/"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-medium text-[var(--accent)] hover:underline"
+                      >
+                        Open WhatsApp Manager
+                      </a>
+                    </p>
+                  )}
                 {waError && (
                   <p role="alert" className="mt-1.5 text-[13px] font-medium text-[var(--danger)]">
                     {waError}
@@ -519,6 +567,12 @@ export function Channels() {
                   </p>
                 )}
                 <p className="mt-1 text-[12px] text-[var(--text-3)]">{igLastActivity}</p>
+                {instagram.configured &&
+                  (igStatus === null || igStatus === "disconnected" || igStatus === "error") && (
+                    <p className="mt-1.5 max-w-xl text-[12px] leading-5 text-[var(--text-3)]">
+                      Connecting needs an Instagram professional account linked to a Facebook Page you manage.
+                    </p>
+                  )}
                 {!instagram.configured && igStatus !== "connected" && (
                   <p className="mt-1 text-[13px] leading-5 text-[var(--warn)]">
                     Setup needed by an admin before Instagram can connect.

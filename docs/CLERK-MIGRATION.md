@@ -1,6 +1,6 @@
 # Clerk migration (Convex Auth → Clerk)
 
-Status: **in progress** (2026-12-21). Clerk is live in development; Convex Auth is kept as a rollback path.
+Status: **cutover done on dev (2026-12-23)**. Clerk is the only sign-in provider; the Convex Auth path is removed.
 Clerk application: `app_3NmalKVUDmDAyJmpJvDIdgPj8jB` ("Parley"), development instance.
 Issuer domain: `https://welcome-moccasin-9637.clerk.accounts.dev` (stored as `CLERK_JWT_ISSUER_DOMAIN` on the Convex deployment).
 
@@ -17,14 +17,18 @@ Issuer domain: `https://welcome-moccasin-9637.clerk.accounts.dev` (stored as `CL
 
 Clerk identities are linked onto the existing `users` rows. `memberships.userId`, `userProfiles.userId` and every other reference stay valid, and the user keeps their workspace. Only the `clerkId` field is new.
 
-## Remaining before cutover
+## Done at cutover (2026-12-23)
+
+- ~~**QA scripts.**~~ All `qa/*.mjs` scripts use `clerkSignIn` from `qa/_auth.mjs`, which adds the saved session from `qa/storageState.json` (or signs in through the real form when `QA_CLERK_PASSWORD` is set).
+- ~~**Theme the Clerk components.**~~ `src/lib/clerkAppearance.ts` maps Clerk variables to the tokens per theme and is used by `Login.tsx` and `Profile.tsx`.
+- ~~**Remove the Convex Auth path.**~~ Removed `@convex-dev/auth`, `convex/auth.ts`, `convex/devAuth.ts`, `tests/devAuth.test.ts`, `auth.addHttpRoutes` in `convex/http.ts`, the Convex Auth provider in `auth.config.ts`, `authTables` from the schema (explicit `users` table kept, `clerkId` index kept), the old auth env vars from `.env.example` and the dev deployment. `convex/lib/identity.ts` only accepts the Clerk issuer. Tests use Clerk identities (`tests/helpers.ts`: issuer stub + `clerkId = userId`). `npm run check` passes (28 files, 243 tests) and `npx convex dev --once` deployed the schema change.
+- **Lazy sync stays.** `users.syncClerk` still runs from the client after sign-in; the email fallback covers a race. Revisit a Clerk webhook (`user.created`/`user.updated` + `CLERK_WEBHOOK_SECRET`) only if production needs it.
+
+## Remaining before production
 
 1. **Import or invite existing users.** Production users (if any) need Clerk accounts; link by verified email on first sign-in, or import through the Clerk Backend API. Decide: import vs. invite-only.
-2. **QA scripts.** The ten `qa/*.mjs` scripts click "Use the test account (dev only)", which Clerk removed from the UI. Replace with a Clerk test user (`qa/clerk-login.mjs` shows the flow) or `@clerk/testing`.
-3. **Webhook or lazy sync.** `users.syncClerk` currently runs from the client after sign-in. For production, add a Clerk webhook (`user.created`/`user.updated`) via a Convex HTTP action with `CLERK_WEBHOOK_SECRET`, or accept the lazy path (the email fallback covers the race).
-4. **Remove the Convex Auth path**: `@convex-dev/auth`, `convex/auth.ts`, `auth.addHttpRoutes` in `convex/http.ts`, the Convex Auth provider entry in `auth.config.ts`, its env vars (`AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `AUTH_RESEND_KEY`, `JWKS`, `JWT_PRIVATE_KEY`), the test-login provider and `convex/devAuth.ts` rate-limit helper, and `authTables` from the schema (keep an explicit `users` table). Re-run the tests.
-5. **Theme the Clerk components** to the design system (light and dark), or replace `<SignIn>` with a custom flow.
+2. **Production Clerk instance** (see `docs/LAUNCH.md`).
 
 ## Rollback
 
-Until step 2, revert the frontend provider (`src/main.tsx`, `Login.tsx`, `AppShell` sign-out) and `auth.config.ts`; Convex Auth sessions and tables are untouched, and the `clerkId` column is optional.
+Rollback now means reverting the cutover change (the Convex Auth files, dependency and schema tables come back from git) and redeploying. The old auth tables were dropped from the dev schema, so existing Convex Auth sessions are gone; all current users sign in with Clerk.

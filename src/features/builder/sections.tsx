@@ -467,6 +467,10 @@ export function KnowledgeSection({ botId, data }: SectionProps) {
     event.target.value = "";
     if (files.length === 0) return;
     setFileError(null);
+    if (files.length > 10) {
+      setFileError("Upload 10 files at a time or fewer.");
+      return;
+    }
     try {
       for (const file of files) {
         if (file.size > 15 * 1024 * 1024) throw new Error(`${file.name} is larger than 15 MB.`);

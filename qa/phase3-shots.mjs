@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { clerkSignIn } from "./_auth.mjs";
 import { ConvexHttpClient } from "convex/browser";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -34,9 +35,7 @@ try {
   page.on("console", (m) => {
     if (m.type() === "error") console.log("CONSOLE:", m.text().slice(0, 200));
   });
-  await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Use the test account (dev only)" }).click();
-  await page.waitForURL("**/app", { timeout: 20000 });
+  await clerkSignIn(page, { base: BASE });
   await page.waitForTimeout(1500);
 
   const state = await context.storageState();

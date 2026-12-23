@@ -1,7 +1,6 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { auth } from "./auth";
 import { rateLimiter } from "./lib/ratelimit";
 import { parseInboundMessages, verifyChallenge, verifyMetaSignature } from "./lib/whatsapp";
 import { parseInboundInstagramMessages } from "./lib/instagram";
@@ -9,8 +8,6 @@ import { decrypt } from "./lib/crypto";
 import { parsePaystackSubscriptionEvent, verifyPaystackSignature } from "./lib/paystack";
 
 const http = httpRouter();
-
-auth.addHttpRoutes(http);
 
 http.route({
   path: "/health",

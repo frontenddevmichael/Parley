@@ -1,4 +1,5 @@
 import { chromium } from "@playwright/test";
+import { clerkSignIn } from "./_auth.mjs";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
@@ -29,9 +30,7 @@ try {
   const login = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await login.addInitScript(() => localStorage.setItem("parley.theme", "light"));
   const loginPage = await login.newPage();
-  await loginPage.goto(`${BASE}/login`, { waitUntil: "networkidle" });
-  await loginPage.getByRole("button", { name: "Use the test account (dev only)" }).click();
-  await loginPage.waitForURL("**/app", { timeout: 20000 });
+  await clerkSignIn(loginPage, { base: BASE });
   const state = await login.storageState();
   await login.close();
 
