@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import { BotPageHeader } from "@/components/BotPageHeader";
 import { Button } from "@/components/ui/Button";
-import { Chip } from "@/components/ui/Chip";
-import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { cn } from "@/lib/cn";
 import { formatRelative } from "@/lib/format";
-import { ArrowLeft, MessageCircle, Globe, Instagram } from "@/components/icons";
+import { MessageCircle, Globe, Instagram } from "@/components/icons";
+import { lineField } from "@/features/builder/controls";
 
 type FbLoginResponse = { authResponse?: { code?: string } | null; status?: string };
 type FbSdk = {
@@ -94,14 +95,34 @@ function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneN
     }
     let phoneNumberId = "";
     let finished = false;
+    let finishEvent = "";
     const onMessage = (event: MessageEvent) => {
-      if (typeof event.origin !== "string" || !event.origin.endsWith("facebook.com")) return;
-      const data = event.data as
-        | { type?: string; event?: string; data?: { phone_number_id?: string } }
-        | null;
+      if (
+        event.origin !== "https://facebook.com" &&
+        event.origin !== "https://www.facebook.com" &&
+        !event.origin.endsWith(".facebook.com")
+      ) {
+        return;
+      }
+      const raw: unknown = event.data;
+      type SignupMessage = { type?: string; event?: string; data?: { phone_number_id?: string } };
+      let data: SignupMessage | null = null;
+      if (typeof raw === "string") {
+        try {
+          data = JSON.parse(raw) as SignupMessage;
+        } catch {
+          return;
+        }
+      } else if (raw && typeof raw === "object") {
+        data = raw as SignupMessage;
+      }
       if (!data || data.type !== "WA_EMBEDDED_SIGNUP") return;
       if (data.event === "FINISH" || data.event === "FINISH_ONLY_WABA") {
+        finishEvent = data.event;
         if (data.data?.phone_number_id) phoneNumberId = data.data.phone_number_id;
+      }
+      if (data.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
+        finishEvent = data.event;
       }
       if (data.event === "CANCEL" || data.event === "ERROR") {
         finished = true;
@@ -112,7 +133,7 @@ function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneN
     window.addEventListener("message", onMessage);
 
     const waitForPhone = async () => {
-      for (let i = 0; i < 30 && !phoneNumberId; i++) {
+      for (let i = 0; i < 80 && !phoneNumberId && finishEvent !== "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"; i++) {
         await new Promise((done) => window.setTimeout(done, 100));
       }
       return phoneNumberId;
@@ -132,8 +153,26 @@ function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneN
         void waitForPhone().then((phone) => {
           window.removeEventListener("message", onMessage);
           if (!phone) {
+            if (finishEvent === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
+              reject(
+                new Error(
+                  "WhatsApp connected your WhatsApp Business app number, which Parley does not support. In the signup window, add a new Cloud API phone number instead and try again.",
+                ),
+              );
+              return;
+            }
+            if (finishEvent) {
+              reject(
+                new Error(
+                  "Meta finished the signup without a phone number. In the signup window, complete the phone number step (add and verify a number), then connect again.",
+                ),
+              );
+              return;
+            }
             reject(
-              new Error("WhatsApp did not share a phone number. Choose a number in the signup window and try again."),
+              new Error(
+                "Meta did not send the signup result. Keep the signup window open until it closes on its own, then try again.",
+              ),
             );
             return;
           }
@@ -148,6 +187,27 @@ function requestEmbeddedSignup(configId: string): Promise<{ code: string; phoneN
       },
     );
   });
+}
+
+const STATUS_DOT: Record<string, string> = {
+  ok: "bg-[var(--ok)]",
+  warn: "bg-[var(--warn)]",
+  danger: "bg-[var(--danger)]",
+  muted: "bg-[var(--text-3)]",
+};
+
+function StatusLine({ tone, children }: { tone: "ok" | "warn" | "danger" | "muted"; children: ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 text-[12px]",
+        tone === "danger" ? "text-[var(--danger)]" : "text-[var(--text-2)]",
+      )}
+    >
+      <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[tone])} />
+      {children}
+    </span>
+  );
 }
 
 export function Channels() {
@@ -284,40 +344,30 @@ export function Channels() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to={`/app/bots/${botId}/knowledge`}
-          aria-label="Back to knowledge"
-          className="flex h-9 w-9 items-center justify-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] text-[var(--text-2)]"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-        </Link>
-        <div>
-          <p className="text-[13px] text-[var(--text-3)]">{data.bot.name}</p>
-          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Channels</h1>
-        </div>
-      </div>
+    <div className="flex flex-col gap-8">
+      <BotPageHeader botId={botId} botName={data.bot.name} title="Channels" />
 
-      <div className="flex flex-col gap-4">
-        <section className="flex flex-wrap items-start gap-4 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
-          <span className="flex h-10 w-10 items-center justify-center rounded-[var(--r-md)] bg-[var(--accent-soft)] text-[var(--accent)]">
+      <div className="flex flex-col divide-y divide-[var(--line)] border-y border-[var(--line)]">
+        <section className="flex flex-col gap-4 py-6 sm:flex-row sm:items-start sm:gap-5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
             <Globe size={18} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-semibold">Website widget</h2>
-              <Chip tone={widgetLive ? "accent" : "neutral"}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h2 className="text-[17px] font-medium tracking-[-0.01em]">Website widget</h2>
+              <StatusLine tone={widgetLive ? "ok" : data.bot.status === "paused" ? "warn" : "muted"}>
                 {widgetLive ? "Live" : data.bot.status === "paused" ? "Paused" : "Draft"}
-              </Chip>
+              </StatusLine>
             </div>
-            <p className="mt-1 text-[13px] text-[var(--text-2)]">
+            <p className="mt-1.5 text-[13px] leading-5 text-[var(--text-2)]">
               {seen
                 ? `Seen on ${data.bot.widget.lastSeenDomain ?? "your site"} ${formatRelative(seen)}`
                 : "Not detected yet. Install the snippet on your website."}
             </p>
             {data.bot.widget.allowedDomains.length === 0 && (
-              <p className="mt-1 text-[13px] text-[var(--warn)]">Add an allowed domain before going live.</p>
+              <p className="mt-1 text-[13px] leading-5 text-[var(--warn)]">
+                Add an allowed domain before going live.
+              </p>
             )}
             {data.bot.widget.allowedDomains.length > 0 && (
               <p className="mt-1 text-[12px] text-[var(--text-3)]">
@@ -325,55 +375,56 @@ export function Channels() {
               </p>
             )}
           </div>
-          <Link to={`/app/bots/${botId}/widget`}>
-            <Button size="sm" variant="secondary">
-              Widget settings
-            </Button>
+          <Link
+            to={`/app/bots/${botId}/widget`}
+            className="inline-flex min-h-[40px] w-fit shrink-0 items-center gap-1 rounded-full px-2 text-[13px] font-medium text-[var(--text-1)] no-underline transition-colors hover:bg-[var(--bg-surface-2)]"
+          >
+            Widget settings <span aria-hidden="true">→</span>
           </Link>
         </section>
 
-        <section className="flex flex-wrap items-start gap-4 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
-          <span className="flex h-10 w-10 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)] text-[var(--text-2)]">
+        <section className="flex flex-col gap-4 py-6 sm:flex-row sm:items-start sm:gap-5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
             <MessageCircle size={18} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-semibold">WhatsApp</h2>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h2 className="text-[17px] font-medium tracking-[-0.01em]">WhatsApp</h2>
               {whatsapp === undefined ? (
                 <Skeleton className="h-5 w-24" />
               ) : waStatus === "connected" ? (
-                <Chip tone="success">Connected</Chip>
+                <StatusLine tone="ok">Connected</StatusLine>
               ) : waStatus === "pending" ? (
-                <Chip tone="warn">Pending approval</Chip>
+                <StatusLine tone="warn">Pending approval</StatusLine>
               ) : waStatus === "error" ? (
-                <Chip tone="danger">Error</Chip>
+                <StatusLine tone="danger">Error</StatusLine>
               ) : whatsapp.configured ? (
-                <Chip>Not connected</Chip>
+                <StatusLine tone="muted">Not connected</StatusLine>
               ) : (
-                <Chip>Not configured</Chip>
+                <StatusLine tone="muted">Not configured</StatusLine>
               )}
             </div>
             {whatsapp === undefined ? (
-              <Skeleton className="mt-2 h-4 w-64" />
+              <Skeleton className="mt-3 h-4 w-64" />
             ) : (
               <>
                 {waStatus === "connected" && (
-                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                  <p className="mt-1.5 text-[13px] leading-5 text-[var(--text-2)]">
                     {channel?.displayName ?? channel?.phoneNumberId ?? "WhatsApp number"}
                   </p>
                 )}
                 {waStatus === "pending" && (
-                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                  <p className="mt-1.5 text-[13px] leading-5 text-[var(--text-2)]">
                     Finish the signup steps in WhatsApp Manager. Meta approval can take a few minutes.
                   </p>
                 )}
                 {waStatus === "error" && (
-                  <p className="mt-1 text-[13px] text-[var(--danger)]">
+                  <p className="mt-1.5 text-[13px] leading-5 text-[var(--danger)]">
                     {channel?.error ?? "Connection failed. Try again."}
                   </p>
                 )}
                 {(waStatus === null || waStatus === "disconnected") && (
-                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                  <p className="mt-1.5 text-[13px] leading-5 text-[var(--text-2)]">
                     Answer WhatsApp messages with Parley.
                   </p>
                 )}
@@ -383,12 +434,12 @@ export function Channels() {
                     : lastActivity}
                 </p>
                 {!whatsapp.configured && waStatus !== "connected" && (
-                  <p className="mt-1 text-[13px] text-[var(--warn)]">
+                  <p className="mt-1 text-[13px] leading-5 text-[var(--warn)]">
                     Setup needed by an admin before WhatsApp can connect.
                   </p>
                 )}
                 {waError && (
-                  <p role="alert" className="mt-1 text-[13px] font-medium text-[var(--danger)]">
+                  <p role="alert" className="mt-1.5 text-[13px] font-medium text-[var(--danger)]">
                     {waError}
                   </p>
                 )}
@@ -396,7 +447,7 @@ export function Channels() {
             )}
           </div>
           {whatsapp !== undefined && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
               {canEdit ? (
                 <>
                   {(waStatus === "connected" || waStatus === "pending" || waStatus === "error") && (
@@ -407,7 +458,6 @@ export function Channels() {
                   {waStatus !== "connected" && waStatus !== "pending" && (
                     <Button
                       size="sm"
-                      variant="secondary"
                       disabled={busy || !whatsapp.configured}
                       title={!whatsapp.configured ? "WhatsApp is not configured" : undefined}
                       onClick={() => void startConnect()}
@@ -423,59 +473,59 @@ export function Channels() {
           )}
         </section>
 
-        <section className="flex flex-wrap items-start gap-4 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
-          <span className="flex h-10 w-10 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)] text-[var(--text-2)]">
+        <section className="flex flex-col gap-4 py-6 sm:flex-row sm:items-start sm:gap-5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
             <Instagram size={18} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-[16px] font-semibold">Instagram</h2>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <h2 className="text-[17px] font-medium tracking-[-0.01em]">Instagram</h2>
               {instagram === undefined ? (
                 <Skeleton className="h-5 w-24" />
               ) : igStatus === "connected" ? (
-                <Chip tone="success">Connected</Chip>
+                <StatusLine tone="ok">Connected</StatusLine>
               ) : igStatus === "pending" ? (
-                <Chip tone="warn">Pending approval</Chip>
+                <StatusLine tone="warn">Pending approval</StatusLine>
               ) : igStatus === "error" ? (
-                <Chip tone="danger">Error</Chip>
+                <StatusLine tone="danger">Error</StatusLine>
               ) : instagram.configured ? (
-                <Chip>Not connected</Chip>
+                <StatusLine tone="muted">Not connected</StatusLine>
               ) : (
-                <Chip>Not configured</Chip>
+                <StatusLine tone="muted">Not configured</StatusLine>
               )}
             </div>
             {instagram === undefined ? (
-              <Skeleton className="mt-2 h-4 w-64" />
+              <Skeleton className="mt-3 h-4 w-64" />
             ) : (
               <>
                 {igStatus === "connected" && (
-                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                  <p className="mt-1.5 text-[13px] leading-5 text-[var(--text-2)]">
                     {igChannel?.displayName ?? igChannel?.accountId ?? "Instagram account"}
                   </p>
                 )}
                 {igStatus === "pending" && (
-                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                  <p className="mt-1.5 text-[13px] leading-5 text-[var(--text-2)]">
                     Finish the login steps in Meta Business Suite. Meta approval can take a few minutes.
                   </p>
                 )}
                 {igStatus === "error" && (
-                  <p className="mt-1 text-[13px] text-[var(--danger)]">
+                  <p className="mt-1.5 text-[13px] leading-5 text-[var(--danger)]">
                     {igChannel?.error ?? "Connection failed. Try again."}
                   </p>
                 )}
                 {(igStatus === null || igStatus === "disconnected") && (
-                  <p className="mt-1 text-[13px] text-[var(--text-2)]">
+                  <p className="mt-1.5 text-[13px] leading-5 text-[var(--text-2)]">
                     Answer Instagram DMs with Parley.
                   </p>
                 )}
                 <p className="mt-1 text-[12px] text-[var(--text-3)]">{igLastActivity}</p>
                 {!instagram.configured && igStatus !== "connected" && (
-                  <p className="mt-1 text-[13px] text-[var(--warn)]">
+                  <p className="mt-1 text-[13px] leading-5 text-[var(--warn)]">
                     Setup needed by an admin before Instagram can connect.
                   </p>
                 )}
                 {igError && (
-                  <p role="alert" className="mt-1 text-[13px] font-medium text-[var(--danger)]">
+                  <p role="alert" className="mt-1.5 text-[13px] font-medium text-[var(--danger)]">
                     {igError}
                   </p>
                 )}
@@ -483,7 +533,7 @@ export function Channels() {
             )}
           </div>
           {instagram !== undefined && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
               {canEditIg ? (
                 <>
                   {(igStatus === "connected" || igStatus === "pending" || igStatus === "error") && (
@@ -494,7 +544,6 @@ export function Channels() {
                   {igStatus !== "connected" && igStatus !== "pending" && (
                     <Button
                       size="sm"
-                      variant="secondary"
                       disabled={igBusy || !instagram.configured}
                       title={!instagram.configured ? "Instagram is not configured" : undefined}
                       onClick={() => void startInstagram()}
@@ -511,23 +560,23 @@ export function Channels() {
         </section>
       </div>
 
-      <section className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
+      <section className="flex flex-col gap-4">
         <div>
-          <h2 className="text-[16px] font-semibold">Your owner alerts</h2>
-          <p className="mt-1 text-[13px] text-[var(--text-2)]">
+          <h2 className="text-[17px] font-medium tracking-[-0.01em]">Your owner alerts</h2>
+          <p className="mt-1.5 max-w-xl text-[13px] leading-5 text-[var(--text-2)]">
             Get a WhatsApp message when Parley hands a chat to you. Meta must approve the message template; until then Parley sends email and in-app alerts.
           </p>
         </div>
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void saveAlerts();
           }}
         >
-          <label className="flex flex-col gap-1.5 text-[13px] text-[var(--text-2)]" htmlFor="alert-phone">
+          <label className="flex flex-col gap-1 text-[12px] font-medium text-[var(--text-2)]" htmlFor="alert-phone">
             Phone number for alerts
-            <Input
+            <input
               id="alert-phone"
               type="tel"
               value={alertPhone ?? ""}
@@ -536,10 +585,10 @@ export function Channels() {
                 setAlertSaved(false);
               }}
               placeholder="+234 801 234 5678"
-              className="h-10 max-w-[320px] text-[14px]"
+              className={cn(lineField, "h-10 max-w-[320px] text-[15px]")}
             />
           </label>
-          <label className="flex items-center gap-2 text-[13px] text-[var(--text-2)]">
+          <label className="flex items-start gap-2.5 text-[13px] leading-5 text-[var(--text-2)]">
             <input
               type="checkbox"
               checked={alertWhatsApp}
@@ -547,6 +596,8 @@ export function Channels() {
                 setAlertWhatsApp(e.target.checked);
                 setAlertSaved(false);
               }}
+              style={{ accentColor: "var(--ink)" }}
+              className="mt-0.5 h-4 w-4 shrink-0"
             />
             Send handoff alerts on WhatsApp (owners and admins)
           </label>
@@ -555,9 +606,9 @@ export function Channels() {
               {alertError}
             </p>
           )}
-          {alertSaved && <p className="text-[13px] text-[var(--text-2)]">Alerts saved.</p>}
+          {alertSaved && <p className="text-[13px] text-[var(--ok)]">Alerts saved.</p>}
           <div>
-            <Button type="submit" size="sm" variant="secondary" disabled={alertBusy || !me}>
+            <Button type="submit" size="sm" disabled={alertBusy || !me}>
               {alertBusy ? "Saving…" : "Save alerts"}
             </Button>
           </div>

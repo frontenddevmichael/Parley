@@ -6,7 +6,7 @@ import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar } from "@/components/ui/Avatar";
-import { Users } from "@/components/icons";
+import { ChevronsUpDown, Plus, Users, X } from "@/components/icons";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 
@@ -15,6 +15,13 @@ const ROLE_LABEL: Record<Role, string> = {
   admin: "Admin",
   editor: "Editor",
   viewer: "Viewer",
+};
+
+const ROLE_HINT: Record<Role, string> = {
+  owner: "Owns this workspace.",
+  admin: "Can manage members, billing and settings.",
+  editor: "Can build and edit bots and knowledge.",
+  viewer: "Can view everything, change nothing.",
 };
 
 function formatDate(timestampMs: number): string {
@@ -34,6 +41,7 @@ export function Team() {
   const removeMember = useMutation(api.team.removeMember);
   const revokeInvite = useMutation(api.team.revokeInvite);
 
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Role>("editor");
   const [inviting, setInviting] = useState(false);
@@ -139,27 +147,53 @@ export function Team() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Team</h1>
           <p className="mt-1 text-[13px] text-[var(--text-2)]">
             Who can work on this workspace, and what each person can change.
           </p>
         </div>
-        <p className="tabular flex items-center gap-1.5 rounded-full bg-[var(--bg-surface-2)] px-2.5 py-1 text-[12px] text-[var(--text-2)]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-          {team.seats.used} of {team.seats.limit} seats
-          {team.seats.pending > 0 && ` · ${team.seats.pending} pending`}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="tabular flex items-center gap-1.5 rounded-full bg-[var(--bg-surface-2)] px-2.5 py-1 text-[12px] text-[var(--text-2)]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+            {team.seats.used} of {team.seats.limit} seats
+            {team.seats.pending > 0 && ` · ${team.seats.pending} pending`}
+          </p>
+          {canManage && (
+            <Button
+              size="sm"
+              aria-expanded={inviteOpen}
+              aria-controls="invite-form"
+              onClick={() => setInviteOpen((open) => !open)}
+            >
+              <Plus size={15} aria-hidden="true" />
+              Invite member
+            </Button>
+          )}
+        </div>
       </div>
 
-      {canManage ? (
-        <section className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
-          <div>
-            <h2 className="text-[15px] font-semibold">Invite someone</h2>
-            <p className="mt-1 text-[13px] text-[var(--text-2)]">
-              They get an email with a link to join this workspace. Invites expire after 7 days.
-            </p>
+      {canManage && inviteOpen && (
+        <section
+          id="invite-form"
+          className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[15px] font-semibold">Invite someone</h2>
+              <p className="mt-1 text-[13px] leading-5 text-[var(--text-2)]">
+                They get an email with a link to join this workspace. Invites expire after 7 days.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInviteOpen(false)}
+              aria-label="Close invite form"
+              className="cursor-pointer rounded-[var(--r-sm)] border-0 bg-transparent p-1.5 text-[var(--text-3)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
           </div>
           <form onSubmit={(e) => void submitInvite(e)} className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <label className="flex flex-1 flex-col gap-1.5 text-[13px] font-medium">
@@ -167,6 +201,7 @@ export function Team() {
               <Input
                 type="email"
                 required
+                autoFocus
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@business.com"
@@ -223,7 +258,9 @@ export function Team() {
             </div>
           )}
         </section>
-      ) : (
+      )}
+
+      {!canManage && (
         <p className="text-[13px] text-[var(--text-3)]">
           Only owners and admins can invite people, change roles or remove members.
         </p>
@@ -239,54 +276,53 @@ export function Team() {
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-[15px] font-semibold">Members</h2>
-        <div className="overflow-hidden rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]">
-          {team.members.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-5 py-10 text-center">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
-                <Users size={20} aria-hidden="true" />
-              </span>
-              <p className="text-[14px] font-medium">No members yet</p>
-            </div>
-          ) : (
-            <ul className="divide-y divide-[var(--line)]">
-              {team.members.map((member) => {
-                const locked = !canManage || member.role === "owner" || member.isSelf || busyId === member._id;
-                const canRemove =
-                  canManage &&
-                  member.role !== "owner" &&
-                  !member.isSelf &&
-                  (isOwner || member.role !== "admin") &&
-                  busyId !== member._id;
-                return (
-                  <li
-                    key={member._id}
-                    className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:gap-4"
-                  >
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <Avatar name={member.name ?? member.email ?? member._id} size={36} variant="beam" />
-                      <div className="min-w-0">
-                        <p className="truncate text-[14px] font-medium">
-                          {member.name ?? member.email ?? "Member"}
-                          {member.isSelf && (
-                            <span className="ml-2 text-[12px] font-normal text-[var(--text-3)]">You</span>
-                          )}
-                        </p>
-                        {member.email && member.name && (
-                          <p className="truncate text-[12px] text-[var(--text-3)]">{member.email}</p>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-[15px] font-semibold">Members</h2>
+          <span className="tabular text-[12px] text-[var(--text-3)]">{team.members.length}</span>
+        </div>
+        {team.members.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] px-5 py-10 text-center">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
+              <Users size={20} aria-hidden="true" />
+            </span>
+            <p className="text-[14px] font-medium">No members yet</p>
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {team.members.map((member) => {
+              const editable =
+                canManage && member.role !== "owner" && !member.isSelf && busyId !== member._id;
+              const canRemove =
+                canManage &&
+                member.role !== "owner" &&
+                !member.isSelf &&
+                (isOwner || member.role !== "admin") &&
+                busyId !== member._id;
+              return (
+                <article
+                  key={member._id}
+                  className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4"
+                >
+                  <div className="flex items-start gap-3">
+                    <Avatar name={member.name ?? member.email ?? member._id} size={36} variant="beam" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-medium leading-5">
+                        {member.name ?? member.email ?? "Member"}
+                        {member.isSelf && (
+                          <span className="ml-2 text-[12px] font-normal text-[var(--text-3)]">You</span>
                         )}
-                      </div>
+                      </p>
+                      {member.email && (
+                        <p className="truncate text-[12px] leading-4 text-[var(--text-3)]">{member.email}</p>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2 sm:justify-end">
-                      {member.role === "owner" ? (
-                        <Chip tone="accent">Owner</Chip>
-                      ) : (
+                    {editable ? (
+                      <span className="relative inline-flex shrink-0 items-center">
                         <select
                           value={member.role}
-                          disabled={locked}
                           aria-label={`Role for ${member.name ?? member.email ?? "member"}`}
                           onChange={(e) => void changeRole(member._id, e.target.value as Role)}
-                          className="h-9 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2.5 text-[13px] text-[var(--text-1)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                          className="h-6 cursor-pointer appearance-none rounded-full border-0 bg-[var(--bg-surface-2)] pl-2.5 pr-6 text-[12px] font-medium text-[var(--text-2)] focus:outline-none"
                         >
                           {roleOptions(member.role).map((option) => (
                             <option key={option} value={option}>
@@ -294,36 +330,57 @@ export function Team() {
                             </option>
                           ))}
                         </select>
-                      )}
-                      {canRemove && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => void remove(member._id)}
-                          disabled={busyId === member._id}
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
+                        <ChevronsUpDown
+                          size={11}
+                          className="pointer-events-none absolute right-2 text-[var(--text-3)]"
+                          aria-hidden="true"
+                        />
+                      </span>
+                    ) : (
+                      <Chip tone={member.role === "owner" ? "accent" : undefined}>
+                        {ROLE_LABEL[member.role]}
+                      </Chip>
+                    )}
+                  </div>
+                  <p className="text-[12px] leading-4 text-[var(--text-3)]">
+                    Joined {formatDate(member.joinedAt)}
+                  </p>
+                  <div className="mt-auto flex items-end justify-between gap-3">
+                    <p className="text-[12px] leading-5 text-[var(--text-2)]">{ROLE_HINT[member.role]}</p>
+                    {canRemove && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0 bg-[var(--bg-surface-2)]"
+                        onClick={() => void remove(member._id)}
+                        disabled={busyId === member._id}
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-[15px] font-semibold">Pending invites</h2>
-        <div className="overflow-hidden rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-[15px] font-semibold">Pending invites</h2>
+          {team.invites.length > 0 && (
+            <span className="tabular text-[12px] text-[var(--text-3)]">{team.invites.length}</span>
+          )}
+        </div>
+        <div className="overflow-hidden rounded-[var(--r-lg)] bg-[var(--bg-surface)]">
           {team.invites.length === 0 ? (
             <p className="px-5 py-6 text-[13px] text-[var(--text-2)]">
               No pending invites. New invites show here until they are accepted or expire.
             </p>
           ) : (
-            <ul className="divide-y divide-[var(--line)]">
+            <ul>
               {team.invites.map((item) => (
                 <li
                   key={item._id}
@@ -347,6 +404,7 @@ export function Team() {
                         type="button"
                         variant="secondary"
                         size="sm"
+                        className="bg-[var(--bg-surface-2)]"
                         disabled={busyId === item._id}
                         onClick={() => void revoke(item._id)}
                       >

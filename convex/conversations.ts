@@ -92,6 +92,35 @@ export const needsCount = query({
   },
 });
 
+/** Exact folder counts for the inbox tabs, using the same rules as `list`. */
+export const folderCounts = query({
+  args: { workspaceId: v.id("workspaces") },
+  handler: async (ctx, args) => {
+    await requireMember(ctx, args.workspaceId, "viewer");
+    const rows = await ctx.db
+      .query("conversations")
+      .withIndex("by_workspace_lastMessage", (q) => q.eq("workspaceId", args.workspaceId))
+      .collect();
+    const buckets = {
+      all: { count: 0, unread: 0 },
+      needs: { count: 0, unread: 0 },
+      open: { count: 0, unread: 0 },
+      resolved: { count: 0, unread: 0 },
+    };
+    for (const row of rows) {
+      if (row.channel === "sandbox") continue;
+      const key = row.status === "handoff" ? "needs" : row.status === "resolved" ? "resolved" : "open";
+      buckets.all.count += 1;
+      buckets[key].count += 1;
+      if (row.unreadForOwner > 0) {
+        buckets.all.unread += 1;
+        buckets[key].unread += 1;
+      }
+    }
+    return buckets;
+  },
+});
+
 export const get = query({
   args: { conversationId: v.id("conversations") },
   handler: async (ctx, args) => {

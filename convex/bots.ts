@@ -56,6 +56,173 @@ export const create = mutation({
   },
 });
 
+export const updateName = mutation({
+  args: { botId: v.id("bots"), name: v.string() },
+  handler: async (ctx, args) => {
+    const { bot } = await requireBotAccess(ctx, args.botId, "editor");
+    const name = args.name.trim();
+    if (!name) throw new Error("Give the bot a name.");
+    if (name.length > 80) throw new Error("Use 80 characters or fewer.");
+    await ctx.db.patch(bot._id, { name });
+  },
+});
+
+export const remove = mutation({
+  args: { botId: v.id("bots") },
+  handler: async (ctx, args) => {
+    const { bot, membership } = await requireBotAccess(ctx, args.botId, "admin");
+    const botId = bot._id;
+
+    const conversations = await ctx.db
+      .query("conversations")
+      .withIndex("by_bot_lastMessage", (q) => q.eq("botId", botId))
+      .collect();
+    for (const conversation of conversations) {
+      const messages = await ctx.db
+        .query("messages")
+        .withIndex("by_conversation", (q) => q.eq("conversationId", conversation._id))
+        .collect();
+      for (const message of messages) {
+        if (message.audioStorageId) {
+          await ctx.storage.delete(message.audioStorageId).catch(() => undefined);
+        }
+        await ctx.db.delete(message._id);
+      }
+      await ctx.db.delete(conversation._id);
+    }
+
+    const channels = await ctx.db
+      .query("channels")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const channel of channels) {
+      const secrets = await ctx.db
+        .query("channelSecrets")
+        .withIndex("by_owner", (q) =>
+          q.eq("workspaceId", bot.workspaceId).eq("ownerRef", channel._id),
+        )
+        .collect();
+      for (const secret of secrets) await ctx.db.delete(secret._id);
+      await ctx.db.delete(channel._id);
+    }
+
+    const sources = await ctx.db
+      .query("sources")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const source of sources) {
+      if (source.storageId) await ctx.storage.delete(source.storageId).catch(() => undefined);
+    }
+
+    const facts = await ctx.db
+      .query("facts")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const fact of facts) await ctx.db.delete(fact._id);
+
+    const conflicts = await ctx.db
+      .query("conflicts")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of conflicts) await ctx.db.delete(row._id);
+
+    const interviewMessages = await ctx.db
+      .query("interviewMessages")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of interviewMessages) {
+      if (row.audioStorageId) await ctx.storage.delete(row.audioStorageId).catch(() => undefined);
+      await ctx.db.delete(row._id);
+    }
+
+    const sessions = await ctx.db
+      .query("widgetSessions")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of sessions) await ctx.db.delete(row._id);
+
+    const unanswered = await ctx.db
+      .query("unansweredQuestions")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of unanswered) await ctx.db.delete(row._id);
+
+    const sandboxCases = await ctx.db
+      .query("sandboxCases")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of sandboxCases) await ctx.db.delete(row._id);
+
+    const leads = await ctx.db
+      .query("leads")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of leads) await ctx.db.delete(row._id);
+
+    const products = await ctx.db
+      .query("products")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of products) {
+      if (row.imageStorageId) await ctx.storage.delete(row.imageStorageId).catch(() => undefined);
+      await ctx.db.delete(row._id);
+    }
+
+    const paymentLinks = await ctx.db
+      .query("paymentLinks")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of paymentLinks) await ctx.db.delete(row._id);
+
+    const insights = await ctx.db
+      .query("insightsDaily")
+      .withIndex("by_bot_day", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of insights) await ctx.db.delete(row._id);
+
+    const topQuestions = await ctx.db
+      .query("topQuestions")
+      .withIndex("by_bot_week", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of topQuestions) await ctx.db.delete(row._id);
+
+    const digests = await ctx.db
+      .query("digests")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of digests) await ctx.db.delete(row._id);
+
+    const shareLinks = await ctx.db
+      .query("shareLinks")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of shareLinks) await ctx.db.delete(row._id);
+
+    for (const source of sources) await ctx.db.delete(source._id);
+
+    const activityRows = await ctx.db
+      .query("activity")
+      .withIndex("by_bot", (q) => q.eq("botId", botId))
+      .collect();
+    for (const row of activityRows) await ctx.db.delete(row._id);
+
+    if (bot.widget.logoStorageId) {
+      await ctx.storage.delete(bot.widget.logoStorageId).catch(() => undefined);
+    }
+    await ctx.db.delete(botId);
+
+    await ctx.db.insert("activity", {
+      workspaceId: bot.workspaceId,
+      actor: "owner",
+      actorUserId: membership.userId,
+      action: "bot.deleted",
+      targetType: "bot",
+      targetId: botId,
+      summary: `Deleted bot ${bot.name}`,
+    });
+  },
+});
+
 export const list = query({
   args: { workspaceId: v.id("workspaces") },
   handler: async (ctx, args) => {

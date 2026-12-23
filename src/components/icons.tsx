@@ -19,6 +19,7 @@ import {
   ChevronsRight as ChevronsRightIcon,
   Circle as CircleIcon,
   Close as CloseIcon,
+  Coins as CoinsIcon,
   Copy as CopyIcon,
   DollarSign as DollarSignIcon,
   ExternalLink as ExternalLinkIcon,
@@ -39,6 +40,8 @@ import {
   MessageSquare as MessageSquareIcon,
   Microphone as MicrophoneIcon,
   Monitor as MonitorIcon,
+  Mail as MailIcon,
+  Phone as PhoneIcon,
   Package as PackageIcon,
   Moon as MoonIcon,
   MoreHorizontal as MoreHorizontalIcon,
@@ -92,6 +95,7 @@ export const ChevronRight = wrap(ChevronRightIcon, "ChevronRight");
 export const ChevronsLeft = wrap(ChevronsLeftIcon, "ChevronsLeft");
 export const ChevronsRight = wrap(ChevronsRightIcon, "ChevronsRight");
 export const Circle = wrap(CircleIcon, "Circle");
+export const Coins = wrap(CoinsIcon, "Coins");
 export const Copy = wrap(CopyIcon, "Copy");
 export const ExternalLink = wrap(ExternalLinkIcon, "ExternalLink");
 export const FileUp = wrap(FileUpIcon, "FileUp");
@@ -104,6 +108,7 @@ export const Info = wrap(InfoCircleIcon, "Info");
 export const Instagram = wrap(CameraIcon, "Instagram");
 export const LayoutGrid = wrap(LayoutGridIcon, "LayoutGrid");
 export const LogOut = wrap(LogOutIcon, "LogOut");
+export const Mail = wrap(MailIcon, "Mail");
 export const MessageCircle = wrap(MessageCircleIcon, "MessageCircle");
 export const MessageCircleQuestion = wrap(MessageCircleQuestionIcon, "MessageCircleQuestion");
 export const MessageSquare = wrap(MessageSquareIcon, "MessageSquare");
@@ -139,6 +144,7 @@ export const Lightning = wrap(ZapIcon, "Lightning");
 export const ListChecks = wrap(ListChecksIcon, "ListChecks");
 export const Microphone = wrap(MicrophoneIcon, "Microphone");
 export const Package = wrap(PackageIcon, "Package");
+export const Phone = wrap(PhoneIcon, "Phone");
 export const Plugs = wrap(PlugIcon, "Plugs");
 export const Rocket = wrap(RocketIcon, "Rocket");
 export const SealCheck = wrap(BadgeCheckIcon, "SealCheck");

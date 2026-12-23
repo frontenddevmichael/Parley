@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import { BotPageHeader } from "@/components/BotPageHeader";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Check } from "@/components/icons";
 import { cn } from "@/lib/cn";
-import { ArrowLeft } from "@/components/icons";
+import {
+  chipBase,
+  chipOff,
+  chipOn,
+  lineField,
+} from "@/features/builder/controls";
 
 const TONES = [
   { value: "friendly", label: "Friendly" },
@@ -72,9 +79,12 @@ export function Personality() {
     suggest: "You can also track it from the widget.",
     sell: "Want me to reserve one for you?",
   };
-  const previewReply = [greeting.trim(), toneLine[tone], proactivityLine[proactivity], signoff.trim()]
+  const replyText = [toneLine[tone], proactivityLine[proactivity], signoff.trim()]
     .filter(Boolean)
     .join(" ");
+  const toneLabel = TONES.find((item) => item.value === tone)?.label ?? tone;
+  const accent = /^#[0-9a-fA-F]{6}$/.test(data.bot.widget.accent) ? data.bot.widget.accent : "#0E8F63";
+  const initial = data.bot.name.slice(0, 1).toUpperCase() || "B";
 
   const toggleLanguage = (code: string) => {
     setSaved(false);
@@ -108,162 +118,236 @@ export function Personality() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Link
-          to={`/app/bots/${botId}/knowledge`}
-          aria-label="Back to knowledge"
-          className="flex h-9 w-9 items-center justify-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] text-[var(--text-2)]"
-        >
-          <ArrowLeft size={16} aria-hidden="true" />
-        </Link>
-        <div>
-          <p className="text-[13px] text-[var(--text-3)]">{data.bot.name}</p>
-          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Personality</h1>
-        </div>
-      </div>
+    <div className="flex flex-col gap-8">
+      <BotPageHeader botId={botId} botName={data.bot.name} title="Personality" />
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <section className="flex flex-col gap-5 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
-        <div>
-          <p className="text-[14px] font-medium">Tone</p>
-          <p className="text-[13px] text-[var(--text-3)]">How replies sound to customers.</p>
-          <div className="mt-2.5 flex flex-wrap gap-2" role="radiogroup" aria-label="Tone">
-            {TONES.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                role="radio"
-                aria-checked={tone === item.value}
-                disabled={!canEdit}
-                onClick={() => {
-                  setTone(item.value);
-                  setSaved(false);
-                }}
-                className={cn(
-                  "min-h-[36px] cursor-pointer rounded-full border-0 px-3 text-[13px] disabled:cursor-not-allowed",
-                  tone === item.value
-                    ? "bg-[var(--ink)] font-medium text-[var(--ink-text)]"
-                    : "bg-[var(--bg-surface-2)] text-[var(--text-2)]",
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-[14px] font-medium">Languages</p>
-          <p className="text-[13px] text-[var(--text-3)]">Replies use the language the customer writes in.</p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {LANGUAGES.map((lang) => {
-              const on = languages.includes(lang.code);
-              return (
-                <button
-                  key={lang.code}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={!canEdit}
-                  onClick={() => toggleLanguage(lang.code)}
-                  className={cn(
-                    "min-h-[36px] cursor-pointer rounded-full border-0 px-3 text-[13px] disabled:cursor-not-allowed",
-                    on ? "bg-[var(--accent-soft)] font-medium text-[var(--accent)]" : "bg-[var(--bg-surface-2)] text-[var(--text-2)]",
-                  )}
-                >
-                  {lang.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <label className="flex flex-col gap-1.5 text-[14px] font-medium">
-            Greeting
-            <input
-              value={greeting}
-              disabled={!canEdit}
-              onChange={(e) => {
-                setGreeting(e.target.value);
-                setSaved(false);
-              }}
-              placeholder="Hello! How can I help?"
-              className="h-11 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 text-[14px] font-normal focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-[14px] font-medium">
-            Sign-off
-            <input
-              value={signoff}
-              disabled={!canEdit}
-              onChange={(e) => {
-                setSignoff(e.target.value);
-                setSaved(false);
-              }}
-              placeholder="Thanks for asking!"
-              className="h-11 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 text-[14px] font-normal focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
-            />
-          </label>
-        </div>
-
-        <div>
-          <p className="text-[14px] font-medium">Proactivity</p>
-          <div className="mt-2.5" role="radiogroup" aria-label="Proactivity">
-            <div className="flex rounded-full bg-[var(--bg-surface-2)] p-0.5">
-              {PROACTIVITY.map((item) => (
+      <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
+        <div className="flex min-w-0 flex-col gap-9">
+          <div>
+            <p className="text-[12px] font-medium text-[var(--text-2)]" id="personality-tone-label">
+              Tone
+            </p>
+            <p className="mt-1 text-[12px] leading-4 text-[var(--text-3)]">
+              How replies sound to customers.
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="Tone"
+              aria-labelledby="personality-tone-label"
+              className="-mx-4 mt-2 flex flex-wrap gap-1"
+            >
+              {TONES.map((item) => (
                 <button
                   key={item.value}
                   type="button"
                   role="radio"
-                  aria-checked={proactivity === item.value}
+                  aria-checked={tone === item.value}
                   disabled={!canEdit}
                   onClick={() => {
-                    setProactivity(item.value);
+                    setTone(item.value);
                     setSaved(false);
                   }}
                   className={cn(
-                    "min-h-[32px] flex-1 cursor-pointer rounded-full border-0 px-2 text-[12px] font-medium disabled:cursor-not-allowed",
-                    proactivity === item.value
-                      ? "bg-[var(--bg-surface)] text-[var(--text-1)] shadow-[var(--sh-tab)]"
-                      : "bg-transparent text-[var(--text-2)]",
+                    chipBase,
+                    tone === item.value ? chipOn : chipOff,
+                    "disabled:cursor-not-allowed disabled:opacity-40",
                   )}
                 >
                   {item.label}
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[12px] leading-4 text-[var(--text-3)]">
-              {PROACTIVITY.find((item) => item.value === proactivity)?.hint}
+          </div>
+
+          <div>
+            <p className="text-[12px] font-medium text-[var(--text-2)]">Languages</p>
+            <p className="mt-1 text-[12px] leading-4 text-[var(--text-3)]">
+              Replies use the language the customer writes in. Keep at least one.
+            </p>
+            <div className="-mx-4 mt-2 flex flex-wrap gap-1">
+              {LANGUAGES.map((lang) => {
+                const on = languages.includes(lang.code);
+                return (
+                  <button
+                    key={lang.code}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={!canEdit}
+                    onClick={() => toggleLanguage(lang.code)}
+                    className={cn(
+                      chipBase,
+                      on ? chipOn : chipOff,
+                      "disabled:cursor-not-allowed disabled:opacity-40",
+                    )}
+                  >
+                    {lang.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
+            <label className="block">
+              <span className="block text-[12px] font-medium text-[var(--text-2)]">Greeting</span>
+              <input
+                value={greeting}
+                disabled={!canEdit}
+                onChange={(e) => {
+                  setGreeting(e.target.value);
+                  setSaved(false);
+                }}
+                placeholder="Hello! How can I help?"
+                className={cn(lineField, "mt-2 h-10 text-[15px] disabled:cursor-not-allowed disabled:opacity-50")}
+              />
+              <span className="mt-2 block text-[12px] text-[var(--text-3)]">
+                The first message a customer sees.
+              </span>
+            </label>
+            <label className="block">
+              <span className="block text-[12px] font-medium text-[var(--text-2)]">Sign-off</span>
+              <input
+                value={signoff}
+                disabled={!canEdit}
+                onChange={(e) => {
+                  setSignoff(e.target.value);
+                  setSaved(false);
+                }}
+                placeholder="Thanks for asking!"
+                className={cn(lineField, "mt-2 h-10 text-[15px] disabled:cursor-not-allowed disabled:opacity-50")}
+              />
+              <span className="mt-2 block text-[12px] text-[var(--text-3)]">
+                Optional closing line on replies.
+              </span>
+            </label>
+          </div>
+
+          <div>
+            <p className="text-[12px] font-medium text-[var(--text-2)]" id="personality-proactivity-label">
+              Proactivity
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="Proactivity"
+              aria-labelledby="personality-proactivity-label"
+              className="mt-2 flex flex-col divide-y divide-[var(--line)]"
+            >
+              {PROACTIVITY.map((item) => {
+                const on = proactivity === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    disabled={!canEdit}
+                    onClick={() => {
+                      setProactivity(item.value);
+                      setSaved(false);
+                    }}
+                    className="flex min-h-[44px] w-full cursor-pointer items-start gap-3 border-0 bg-transparent py-4 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full transition-colors",
+                        on ? "bg-[var(--ink)] text-[var(--ink-text)]" : "bg-[var(--bg-surface-2)] text-transparent",
+                      )}
+                    >
+                      <Check size={11} strokeWidth={2.5} />
+                    </span>
+                    <span className="min-w-0">
+                      <span
+                        className={cn(
+                          "block text-[14px] leading-5 text-[var(--text-1)]",
+                          on && "font-medium",
+                        )}
+                      >
+                        {item.label}
+                      </span>
+                      <span className="block text-[12px] leading-5 text-[var(--text-2)]">
+                        {item.hint}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button disabled={!canEdit || saving} onClick={() => void save()}>
+              {saving ? "Saving…" : "Save changes"}
+            </Button>
+            {saved && <span className="text-[13px] text-[var(--ok)]">Saved</span>}
+            {!canEdit && <span className="text-[13px] text-[var(--text-3)]">Viewers can read only.</span>}
+            {error && (
+              <span role="alert" className="text-[13px] font-medium text-[var(--danger)]">
+                {error}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <aside className="relative lg:sticky lg:top-24">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-4 top-2 rounded-full blur-3xl"
+            style={{
+              background: `radial-gradient(58% 52% at 62% 36%, color-mix(in srgb, ${accent} 45%, transparent), transparent 72%)`,
+            }}
+          />
+          <div className="relative">
+            <div className="mb-3 flex items-center gap-2 px-1">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--ok)]" />
+              <h2 className="text-[12px] font-medium text-[var(--text-2)]">Sample reply</h2>
+            </div>
+            <div className="overflow-hidden rounded-[26px] bg-[var(--bg-surface)] shadow-[var(--sh-stage)] ring-1 ring-[var(--line)]">
+              <div className="flex items-center gap-3 px-4 py-3.5 text-white" style={{ background: accent }}>
+                {data.logoUrl ? (
+                  <img src={data.logoUrl} alt="" className="h-9 w-9 rounded-full object-cover ring-1 ring-white/30" />
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-[14px] font-medium"
+                  >
+                    {initial}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-medium leading-5">{data.bot.name}</span>
+                  <span className="block truncate text-[11px] leading-4 text-white/75">
+                    Static sample, not a model answer
+                  </span>
+                </span>
+              </div>
+              <div className="flex flex-col gap-2.5 px-4 py-4">
+                {greeting.trim() && (
+                  <p className="max-w-[86%] self-start rounded-[18px] rounded-bl-[6px] bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[13px] leading-5 text-[var(--text-1)]">
+                    {greeting}
+                  </p>
+                )}
+                <div className="mt-1 flex flex-col items-end gap-1">
+                  <span className="pr-1 text-[10px] text-[var(--text-3)]">Sample question</span>
+                  <p className="max-w-[86%] rounded-[18px] rounded-br-[6px] bg-[var(--ink)] px-3.5 py-2.5 text-[13px] leading-5 text-[var(--ink-text)]">
+                    Do you deliver to Ikeja?
+                  </p>
+                </div>
+                <div className="flex flex-col items-start gap-1">
+                  <span className="pl-1 text-[10px] text-[var(--text-3)]">
+                    Sample reply · {toneLabel}
+                  </span>
+                  <p className="max-w-[92%] rounded-[18px] rounded-bl-[6px] bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[13px] leading-5 text-[var(--text-1)]">
+                    {replyText}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <p className="mt-3 px-1 text-[11px] leading-4 text-[var(--text-3)]">
+              A static example of your tone, greeting, sign-off and proactivity. It is not a model
+              answer.
             </p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={!canEdit || saving} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save changes"}
-          </Button>
-          {saved && <span className="text-[13px] text-[var(--accent)]">Saved</span>}
-          {!canEdit && <span className="text-[13px] text-[var(--text-3)]">Viewers can read only.</span>}
-          {error && (
-            <span role="alert" className="text-[13px] font-medium text-[var(--danger)]">
-              {error}
-            </span>
-          )}
-        </div>
-      </section>
-
-        <aside className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)] lg:sticky lg:top-24">
-          <p className="text-[12px] tracking-[0.08em] text-[var(--text-3)] uppercase">Sample reply</p>
-          <div className="rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3 text-[13px] leading-5">
-            <p className="text-[11px] text-[var(--text-3)]">Customer</p>
-            <p className="text-[var(--text-2)]">Do you deliver to Ikeja?</p>
-            <p className="mt-3 text-[11px] text-[var(--text-3)]">{data.bot.name}</p>
-            <p className="text-[var(--text-1)]">{previewReply}</p>
-          </div>
-          <p className="text-[12px] leading-4 text-[var(--text-3)]">
-            A static example of your tone, greeting, sign-off and proactivity, not a model answer.
-          </p>
         </aside>
       </div>
     </div>

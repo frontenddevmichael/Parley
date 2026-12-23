@@ -6,22 +6,36 @@ import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/cn";
 import { BlurFade } from "@/components/motion/Reveal";
 import { formatNaira, formatRelative } from "@/lib/format";
-import { ArrowLeft, Globe, MessageSquare, Send, X } from "@/components/icons";
+import {
+  ArrowLeft,
+  Globe,
+  MessageSquare,
+  Send,
+  X,
+} from "@/components/icons";
 import { WHATSAPP_WINDOW_CLOSED_MESSAGE } from "../../../convex/lib/whatsapp";
 import { INSTAGRAM_WINDOW_CLOSED_MESSAGE } from "../../../convex/lib/instagram";
 import { INTENT_LABELS, LANGUAGE_LABELS, PERSONA_LABELS } from "../../../convex/lib/audience";
 
 type Filter = "all" | "needs" | "open" | "resolved";
 
-const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: "all", label: "All" },
-  { value: "needs", label: "Needs you" },
-  { value: "open", label: "Open" },
-  { value: "resolved", label: "Resolved" },
+const FOLDERS: Array<{ value: Filter; label: string; dot: string }> = [
+  { value: "all", label: "All", dot: "bg-[var(--ink)]" },
+  { value: "needs", label: "Needs you", dot: "bg-[var(--warn)]" },
+  { value: "open", label: "Open", dot: "bg-[var(--ok)]" },
+  { value: "resolved", label: "Resolved", dot: "bg-[var(--text-3)]" },
 ];
+
+const CHANNEL_LABEL: Record<string, string> = {
+  widget: "Widget",
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+  sandbox: "Sandbox",
+};
 
 function statusChip(status: string, resolvedByBot: boolean) {
   if (status === "handoff") return <Chip tone="warn">Needs you</Chip>;
@@ -60,6 +74,7 @@ export function Inbox() {
     conversationId ? { conversationId: conversationId as never } : "skip",
   );
   const markRead = useMutation(api.conversations.markRead);
+  const counts = useQuery(api.conversations.folderCounts, workspaceId ? { workspaceId } : "skip");
 
   useEffect(() => {
     if (selected?.conversation.unreadForOwner && selected.role !== "viewer") {
@@ -71,7 +86,7 @@ export function Inbox() {
     _id: string;
     botName: string;
     channel: string;
-    visitor: { name?: string; label: string };
+    visitor: { name?: string; phone?: string; email?: string; label: string };
     status: string;
     resolvedByBot: boolean;
     lastMessageAt: number;
@@ -83,6 +98,9 @@ export function Inbox() {
   }>;
 
   const inboxEmpty = rows.length === 0 && !search.trim() && !channel && filter === "all" && !conversationId;
+
+  const activeFolder = FOLDERS.find((folder) => folder.value === filter) ?? FOLDERS[0];
+  const countFor = (value: Filter) => counts?.[value];
 
   if (current === undefined || (workspaceId && list.status === "LoadingFirstPage")) {
     return (
@@ -119,53 +137,60 @@ export function Inbox() {
   }
 
   return (
-    <BlurFade className="flex min-h-0 flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Inbox</h1>
-        <Link to="/app/unanswered" className="text-[13px] text-[var(--accent)] underline underline-offset-2">
-          Unanswered questions
-        </Link>
+    <BlurFade className="flex h-[calc(100dvh-208px)] min-h-0 flex-col gap-4 lg:h-[calc(100dvh-128px)]">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Inbox</h1>
+          <p className="mt-1 text-[13px] text-[var(--text-2)]">
+            {counts
+              ? `${counts.all.count} ${counts.all.count === 1 ? "conversation" : "conversations"} across every channel${counts.all.unread > 0 ? ` · ${counts.all.unread} unread` : ""}`
+              : "Customer conversations across every channel."}
+          </p>
+        </div>
+        <div className="flex items-center gap-3 pb-0.5">
+          {rows[0] && (
+            <span className="hidden text-[12px] text-[var(--text-3)] sm:inline">
+              Last update {formatRelative(rows[0].lastMessageAt)}
+            </span>
+          )}
+          <Link to="/app/unanswered" className="text-[13px] text-[var(--accent)] underline underline-offset-2">
+            Unanswered questions
+          </Link>
+        </div>
       </div>
 
-      <div className="grid min-h-[620px] grid-cols-1 gap-4 lg:grid-cols-[340px_1fr_300px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
         <section
           aria-label="Conversations"
           className={cn(
-            "flex flex-col rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]",
+            "flex min-h-0 flex-col rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]",
             conversationId ? "hidden lg:flex" : "flex",
           )}
         >
-          <div className="flex flex-col gap-2.5 p-3">
-            <div className="flex rounded-full bg-[var(--bg-surface-2)] p-0.5" role="tablist" aria-label="Filter conversations">
-              {FILTERS.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === item.value}
-                  onClick={() => setFilter(item.value)}
-                  className={cn(
-                    "min-h-[32px] flex-1 cursor-pointer rounded-full border-0 bg-transparent px-2 text-[12px] font-medium",
-                    filter === item.value ? "bg-[var(--bg-surface)] text-[var(--text-1)] shadow-[var(--sh-1)]" : "text-[var(--text-2)]",
-                  )}
-                >
-                  {item.label}
-                </button>
-              ))}
+          <div className="flex flex-col gap-2.5 px-3 pt-3">
+            <div className="flex items-baseline justify-between gap-2 px-1">
+              <h2 className="text-[16px] font-semibold tracking-[-0.01em]">{activeFolder.label}</h2>
+              <span className="text-[12px] text-[var(--text-3)]">
+                {(() => {
+                  const bucket = countFor(filter);
+                  if (!bucket) return "";
+                  return `${bucket.count} ${bucket.count === 1 ? "message" : "messages"}${bucket.unread > 0 ? ` · ${bucket.unread} unread` : ""}`;
+                })()}
+              </span>
             </div>
             <div className="flex gap-2">
               <Input
                 aria-label="Search conversations"
-                placeholder="Search"
+                placeholder="Search messages"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="h-9 text-[13px]"
+                className="h-9 flex-1 text-[13px]"
               />
               <select
                 aria-label="Filter by channel"
                 value={channel}
                 onChange={(e) => setChannel(e.target.value)}
-                className="h-9 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2 text-[13px]"
+                className="h-9 w-[112px] shrink-0 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2 text-[12px]"
               >
                 <option value="">All channels</option>
                 <option value="widget">Widget</option>
@@ -173,45 +198,112 @@ export function Inbox() {
                 <option value="instagram">Instagram</option>
               </select>
             </div>
+            <div
+              role="tablist"
+              aria-label="Folders"
+              className="no-scrollbar flex items-center gap-3 overflow-x-auto px-1"
+            >
+              {FOLDERS.map((folder) => {
+                const bucket = countFor(folder.value);
+                const active = filter === folder.value;
+                return (
+                  <button
+                    key={folder.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setFilter(folder.value)}
+                    className={cn(
+                      "relative flex shrink-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent pb-2.5 pt-1 text-[13px] transition-colors",
+                      active
+                        ? "font-medium text-[var(--text-1)]"
+                        : "text-[var(--text-2)] hover:text-[var(--text-1)]",
+                    )}
+                  >
+                    <span className={cn("h-1.5 w-1.5 rounded-full", folder.dot)} aria-hidden="true" />
+                    {folder.label}
+                    {bucket && <span className="tabular text-[11px] text-[var(--text-3)]">{bucket.count}</span>}
+                    {active && (
+                      <span
+                        className="absolute inset-x-0 bottom-0 h-[2px] rounded-full bg-[var(--ink)]"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto">
+          <div className="flex-1 overflow-y-auto min-h-0">
             {rows.length === 0 ? (
               <p className="p-5 text-[14px] leading-6 text-[var(--text-3)]">
-                No conversations yet. When a customer messages your widget, the chat appears here.
+                {filter !== "all" || search.trim() || channel
+                  ? "No conversations in this folder."
+                  : "No conversations yet. When a customer messages your widget, the chat appears here."}
               </p>
             ) : (
-              <ul className="flex flex-col">
-                {rows.map((row) => (
-                  <li key={row._id}>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/app/inbox/${row._id}`)}
-                      className={cn(
-                        "flex w-full cursor-pointer items-start gap-3 border-0 bg-transparent px-3.5 py-3 text-left hover:bg-[var(--bg-surface-2)]",
-                        row._id === conversationId && "bg-[var(--bg-surface-2)]",
+              <ul className="flex flex-col gap-0.5 px-2 pb-2">
+                {rows.map((row) => {
+                  const unread = row.unreadForOwner > 0;
+                  const active = row._id === conversationId;
+                  const contact = row.visitor.email ?? row.visitor.phone;
+                  return (
+                    <li key={row._id} className="relative">
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-2 left-0 top-2 w-[2px] rounded-full bg-[var(--ink)]"
+                        />
                       )}
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[12px] font-semibold text-[var(--text-2)]">
-                        {(row.visitor.name ?? row.visitor.label ?? "V").slice(0, 2).toUpperCase()}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="truncate text-[14px] font-medium">{row.visitor.name ?? row.visitor.label}</span>
-                          {row.unreadForOwner > 0 && <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)]" aria-label="Unread" />}
-                          <span className="ml-auto shrink-0 text-[11px] text-[var(--text-3)]">{formatRelative(row.lastMessageAt)}</span>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/app/inbox/${row._id}`)}
+                        aria-current={active ? "true" : undefined}
+                        className={cn(
+                          "flex w-full cursor-pointer items-start gap-3 rounded-[var(--r-md)] border-0 bg-transparent px-2.5 py-3 text-left transition-colors hover:bg-[var(--bg-surface-2)]",
+                          active && "bg-[var(--bg-surface-2)]",
+                        )}
+                      >
+                        <Avatar name={row.visitor.name ?? row.visitor.label} size={34} variant="beam" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline gap-1.5">
+                            {unread && (
+                              <span
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--accent)]"
+                                aria-label="Unread"
+                              />
+                            )}
+                            <span
+                              className={cn(
+                                "truncate text-[14px] leading-5",
+                                unread ? "font-semibold" : "font-medium",
+                              )}
+                            >
+                              {row.visitor.name ?? row.visitor.label}
+                            </span>
+                            <span className="ml-auto shrink-0 text-[11px] leading-4 text-[var(--text-3)]">
+                              {formatRelative(row.lastMessageAt)}
+                            </span>
+                          </span>
+                          {contact && (
+                            <span className="mt-0.5 block truncate text-[12px] leading-4 text-[var(--text-3)]">
+                              {contact}
+                            </span>
+                          )}
+                          <span className="mt-1 line-clamp-2 text-[13px] leading-5 text-[var(--text-2)]">
+                            {row.lastMessagePreview || "No messages yet."}
+                          </span>
+                          <span className="mt-1.5 flex items-center gap-1.5">
+                            {statusChip(row.status, row.resolvedByBot)}
+                            <Chip className="shrink-0">{CHANNEL_LABEL[row.channel] ?? row.channel}</Chip>
+                            <span className="truncate text-[11px] text-[var(--text-3)]">{row.botName}</span>
+                          </span>
                         </span>
-                        <span className="mt-0.5 block truncate text-[13px] text-[var(--text-2)]">
-                          {row.lastMessagePreview || "No messages yet."}
-                        </span>
-                        <span className="mt-1.5 flex items-center gap-1.5">
-                          {statusChip(row.status, row.resolvedByBot)}
-                          <span className="text-[11px] text-[var(--text-3)]">{row.botName}</span>
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {list.status === "CanLoadMore" && (
@@ -227,7 +319,7 @@ export function Inbox() {
         <section
           aria-label="Transcript"
           className={cn(
-            "flex min-h-[620px] flex-col rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]",
+            "flex min-h-0 flex-col rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]",
             !conversationId && "hidden lg:flex",
           )}
         >
@@ -250,6 +342,8 @@ export function Inbox() {
               conversationId={selected.conversation._id}
               botId={selected.conversation.botId}
               visitorLabel={selected.conversation.visitor.name ?? selected.conversation.visitor.label}
+              contact={selected.conversation.visitor.email ?? selected.conversation.visitor.phone ?? ""}
+              botName={selected.botName}
               channel={selected.conversation.channel}
               status={selected.conversation.status}
               resolvedByBot={selected.conversation.resolvedByBot}
@@ -262,40 +356,18 @@ export function Inbox() {
             />
           )}
         </section>
-
-        <aside
-          className={cn(
-            "hidden flex-col gap-4 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)] lg:flex",
-            !conversationId && "lg:hidden",
-          )}
-        >
-          {conversationId && selected ? (
-            <ContextPanel
-              conversationId={selected.conversation._id}
-              botId={selected.conversation.botId}
-              visitor={selected.conversation.visitor}
-              persona={selected.conversation.persona}
-              language={selected.conversation.language}
-              intent={selected.conversation.intent}
-              role={selected.role}
-              messages={messages ?? []}
-            />
-          ) : (
-            <p className="text-[13px] text-[var(--text-3)]">Open a conversation to see visitor details.</p>
-          )}
-        </aside>
       </div>
 
       {detailsOpen && conversationId && selected && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 lg:hidden"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-stretch sm:justify-end"
           role="dialog"
           aria-modal="true"
           aria-label="Conversation details"
           onClick={() => setDetailsOpen(false)}
         >
           <div
-            className="max-h-[80vh] w-full overflow-y-auto rounded-t-[var(--r-xl)] bg-[var(--bg-surface)] p-5 pb-[calc(20px+env(safe-area-inset-bottom))]"
+            className="max-h-[80vh] w-full overflow-y-auto rounded-t-[var(--r-xl)] bg-[var(--bg-surface)] p-5 pb-[calc(20px+env(safe-area-inset-bottom))] sm:h-full sm:max-h-none sm:max-w-[360px] sm:rounded-none sm:rounded-l-[var(--r-xl)] sm:pb-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between">
@@ -337,6 +409,7 @@ type MessageRow = {
   role: string;
   content: string;
   streaming: boolean;
+  createdAt: number;
   meta: { decision?: string; topScore?: number; latencyMs?: number } | null;
   facts: Array<{ _id: string; statement: string }>;
   audioUrl?: string | null;
@@ -346,6 +419,8 @@ function Transcript({
   conversationId,
   botId,
   visitorLabel,
+  contact,
+  botName,
   channel,
   status,
   resolvedByBot,
@@ -359,6 +434,8 @@ function Transcript({
   conversationId: string;
   botId: string;
   visitorLabel: string;
+  contact?: string;
+  botName: string;
   channel: string;
   status: string;
   resolvedByBot: boolean;
@@ -458,7 +535,7 @@ function Transcript({
   return (
     <>
       <div className="flex flex-col gap-2 p-3 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
             onClick={onBack}
@@ -467,31 +544,38 @@ function Transcript({
           >
             <ArrowLeft size={16} aria-hidden="true" />
           </button>
+          <Avatar name={visitorLabel} size={32} variant="beam" />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-semibold">{visitorLabel}</p>
             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--text-3)]">
               {channel === "widget" ? <Globe size={12} aria-hidden="true" /> : <MessageSquare size={12} aria-hidden="true" />}
-              <span className="capitalize">{channel}</span>
+              <span>{CHANNEL_LABEL[channel] ?? channel}</span>
+              {contact && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{contact}</span>
+                </>
+              )}
               {statusChip(status, resolvedByBot)}
             </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-          <Button size="sm" variant="ghost" className="lg:hidden" onClick={onDetails}>
+          <Button size="sm" variant="ghost" onClick={onDetails}>
             Details
           </Button>
           {canEdit && (status === "open" || status === "handoff") && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => takeOver({ conversationId: conversationId as never }))}>
+            <Button size="sm" variant="secondary" className="bg-[var(--bg-surface-2)]" disabled={busy} onClick={() => void act(() => takeOver({ conversationId: conversationId as never }))}>
               Take over
             </Button>
           )}
           {canEdit && status === "owner" && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => handBack({ conversationId: conversationId as never }))}>
+            <Button size="sm" variant="secondary" className="bg-[var(--bg-surface-2)]" disabled={busy} onClick={() => void act(() => handBack({ conversationId: conversationId as never }))}>
               Hand back to Parley
             </Button>
           )}
           {canEdit && status !== "resolved" && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => resolve({ conversationId: conversationId as never }))}>
+            <Button size="sm" variant="secondary" className="bg-[var(--bg-surface-2)]" disabled={busy} onClick={() => void act(() => resolve({ conversationId: conversationId as never }))}>
               Resolve
             </Button>
           )}
@@ -499,7 +583,7 @@ function Transcript({
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-4" aria-live="polite">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-4 py-5" aria-live="polite">
         {messages.length === 0 && (
           <p className="m-auto text-center text-[13px] text-[var(--text-3)]">No messages in this conversation yet.</p>
         )}
@@ -511,28 +595,40 @@ function Transcript({
               </p>
             );
           }
-          const mine = message.role === "customer";
+          const sender =
+            message.role === "customer" ? visitorLabel : message.role === "bot" ? "Parley" : "You";
+          const recipient = message.role === "customer" ? botName : visitorLabel;
           return (
-            <div key={message._id} className={cn("flex max-w-[88%] flex-col gap-1", mine ? "self-end items-end" : "self-start items-start")}>
+            <article key={message._id} className="flex flex-col gap-2">
+              <header className="flex items-start gap-3">
+                <Avatar name={sender} size={32} variant="beam" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-semibold leading-5">{sender}</p>
+                  <p className="truncate text-[12px] leading-4 text-[var(--text-3)]">to {recipient}</p>
+                </div>
+                <span className="shrink-0 text-[11px] leading-4 text-[var(--text-3)]">
+                  {formatRelative(message.createdAt)}
+                </span>
+              </header>
               {message.role === "bot" && message.meta?.decision === "escalated" && (
-                <span className="text-[11px] text-[var(--text-3)]">Parley couldn&apos;t answer this and asked you.</span>
+                <p className="text-[11px] text-[var(--text-3)]">Parley couldn&apos;t answer this and asked you.</p>
               )}
-              <div
-                className={cn(
-                  "rounded-[var(--r-md)] px-3.5 py-2.5 text-[14px] leading-6",
-                  mine ? "bg-[var(--ink)] text-[var(--ink-text)]" : "bg-[var(--bg-surface-2)] text-[var(--text-1)]",
-                )}
-              >
+              <div className="whitespace-pre-wrap text-[14px] leading-6 text-[var(--text-1)]">
                 {message.audioUrl && (
                   <audio
                     controls
                     src={message.audioUrl}
                     aria-label="Voice note"
-                    className="mb-1 block w-[220px] max-w-full"
+                    className="mb-2 block w-[220px] max-w-full"
                   />
                 )}
                 {message.content}
-                {message.streaming && <span className="ml-0.5 inline-block h-4 w-1 animate-pulse bg-[var(--accent)] align-middle" aria-hidden="true" />}
+                {message.streaming && (
+                  <span
+                    className="ml-0.5 inline-block h-4 w-1 animate-pulse bg-[var(--accent)] align-middle"
+                    aria-hidden="true"
+                  />
+                )}
               </div>
               {message.role !== "customer" && message.facts.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
@@ -543,7 +639,7 @@ function Transcript({
                   ))}
                 </div>
               )}
-            </div>
+            </article>
           );
         })}
         <div ref={endRef} />

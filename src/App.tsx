@@ -3,7 +3,7 @@ import { useConvexAuth } from "convex/react";
 import { Login } from "./features/auth/Login";
 import { AppShell } from "./app/AppShell";
 import { Overview } from "./features/overview/Overview";
-import { Onboarding } from "./features/onboarding/Onboarding";
+import { Builder } from "./features/builder/Builder";
 import { BotsList } from "./features/bots/BotsList";
 import { TemplateGallery } from "./features/templates/TemplateGallery";
 import { Knowledge } from "./features/knowledge/Knowledge";
@@ -32,6 +32,7 @@ import { Ledger } from "./features/activity/Ledger";
 import { DevKit } from "./features/dev/DevKit";
 import { NotFound } from "./app/NotFound";
 import { ErrorBoundary } from "./app/ErrorBoundary";
+import { CursorFX } from "./components/CursorFX";
 import { Skeleton } from "./components/ui/Skeleton";
 import { PageLoader } from "./components/ui/PageLoader";
 import { useEffect, useState, type ReactNode } from "react";
@@ -96,10 +97,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ScrollReset />
+      <CursorFX />
       <Routes>
         <Route path="/" element={<Navigate to="/app" replace />} />
         <Route path="/login" element={isLoading ? <AuthLoading /> : <Login />} />
-        <Route path="/onboarding" element={<Provisioned><Onboarding /></Provisioned>} />
+        <Route path="/onboarding" element={<Provisioned><Builder /></Provisioned>} />
         <Route path="/app" element={<Provisioned><AppShell /></Provisioned>}>
           <Route index element={<Overview />} />
           <Route path="bots" element={<BotsRoute />} />

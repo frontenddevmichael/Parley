@@ -4,9 +4,6 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import {
   Bell,
   Bot,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Home,
   Inbox,
   LayoutGrid,
@@ -15,30 +12,16 @@ import {
   Search,
   Sparkles,
   TrendingUp,
-  Users,
   UserCircle,
   X,
   Moon,
   Sun,
   LogOut,
-  History,
-  BookOpen,
-  Microphone,
-  Flask,
-  Folder,
-  SealCheck,
-  Smiley,
-  ListChecks,
-  Browser,
-  Plugs,
-  CurrencyNgn,
-  Wallet,
-  Gauge,
 } from "@/components/icons";
-import { BlurFade, Reveal, Stagger } from "@/components/motion/Reveal";
-import { Logo } from "@/components/ui/Logo";
+import { BlurFade } from "@/components/motion/Reveal";
 import { Avatar } from "@/components/ui/Avatar";
 import { AskDock } from "@/features/ask/AskDock";
+import { LedgerDialog } from "@/features/activity/LedgerDialog";
 import { Link } from "react-router-dom";
 import { api } from "../../convex/_generated/api";
 import { useClerk } from "@clerk/react";
@@ -47,62 +30,27 @@ import { cn } from "@/lib/cn";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ConnectionBanner } from "@/components/ConnectionBanner";
 import { InstallPrompt } from "@/components/InstallPrompt";
-import { Donut } from "@/components/charts/ChartKit";
+import { Sidebar } from "./sidebar/Sidebar";
 
 type NavItem = {
   label: string;
   icon: typeof Home;
-  to?: string;
-  ready: boolean;
+  to: string;
 };
 
-/** Primary destinations, shown as tabs in the top bar so they stay visible when the sidebar collapses. */
+/** Primary destinations, shown as tabs in the top bar. */
 const TAB_NAV: NavItem[] = [
-  { label: "Overview", icon: Home, to: "/app", ready: true },
-  { label: "Inbox", icon: Inbox, to: "/app/inbox", ready: true },
-  { label: "Unanswered", icon: MessageCircleQuestion, to: "/app/unanswered", ready: true },
-  { label: "Insights", icon: TrendingUp, to: "/app/insights", ready: true },
-];
-
-/** Secondary destinations, grouped in the sidebar below the bot tree. */
-const SIDEBAR_GROUPS: { label: string; items: NavItem[] }[] = [
-  {
-    label: "Analyze",
-    items: [
-      { label: "Ledger", icon: History, to: "/app/activity", ready: true },
-      { label: "Payments", icon: CurrencyNgn, to: "/app/payments", ready: true },
-      { label: "Leads", icon: Users, to: "/app/leads", ready: true },
-    ],
-  },
-  {
-    label: "Account",
-    items: [
-      { label: "Billing", icon: Wallet, to: "/app/billing", ready: true },
-      { label: "Team", icon: Users, to: "/app/team", ready: true },
-      { label: "Clients", icon: Folder, to: "/app/clients", ready: true },
-      { label: "Settings", icon: Gauge, to: "/app/settings", ready: true },
-    ],
-  },
-];
-
-/** Bot sub-pages, drawn as a timeline under the active bot. */
-const BOT_SECTIONS: { label: string; segment: string; icon: typeof Home }[] = [
-  { label: "Knowledge", segment: "knowledge", icon: BookOpen },
-  { label: "Interview", segment: "interview", icon: Microphone },
-  { label: "Sandbox", segment: "sandbox", icon: Flask },
-  { label: "Review", segment: "review", icon: SealCheck },
-  { label: "Personality", segment: "personality", icon: Smiley },
-  { label: "Rules", segment: "rules", icon: ListChecks },
-  { label: "Catalog", segment: "catalog", icon: LayoutGrid },
-  { label: "Widget", segment: "widget", icon: Browser },
-  { label: "Channels", segment: "channels", icon: Plugs },
+  { label: "Overview", icon: Home, to: "/app" },
+  { label: "Inbox", icon: Inbox, to: "/app/inbox" },
+  { label: "Bots", icon: Bot, to: "/app/bots" },
+  { label: "Insights", icon: TrendingUp, to: "/app/insights" },
 ];
 
 function TabLink({ item, active, count = 0 }: { item: NavItem; active: boolean; count?: number }) {
   const Icon = item.icon;
   return (
     <Link
-      to={item.to ?? "/app"}
+      to={item.to}
       title={item.label}
       aria-current={active ? "page" : undefined}
       className={cn(
@@ -112,7 +60,7 @@ function TabLink({ item, active, count = 0 }: { item: NavItem; active: boolean; 
           : "text-[var(--text-2)] hover:bg-[var(--bg-surface)]/70 hover:text-[var(--text-1)]",
       )}
     >
-      <Icon size={16} weight={active ? "duotone" : "light"} aria-hidden="true" />
+      <Icon size={16} aria-hidden="true" />
       <span className="sr-only xl:not-sr-only">{item.label}</span>
       {count > 0 && (
         <span className="tabular rounded-full bg-[var(--accent-soft)] px-1.5 text-[11px] font-medium text-[var(--accent)]">
@@ -139,21 +87,6 @@ export function AppShell() {
       return false;
     }
   });
-  const [labelsVisible, setLabelsVisible] = useState(() => {
-    try {
-      return localStorage.getItem("parley.sidebarCollapsed") !== "1";
-    } catch {
-      return true;
-    }
-  });
-  useEffect(() => {
-    if (sidebarCollapsed) {
-      setLabelsVisible(false);
-    } else {
-      const timer = window.setTimeout(() => setLabelsVisible(true), 160);
-      return () => window.clearTimeout(timer);
-    }
-  }, [sidebarCollapsed]);
   const toggleSidebar = () => {
     setSidebarCollapsed((v) => {
       const next = !v;
@@ -170,19 +103,15 @@ export function AppShell() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
+  const [ledgerOpen, setLedgerOpen] = useState(false);
 
   const workspaceId = current?.workspace._id;
-  const usage = useQuery(api.usage.forWorkspace, workspaceId ? { workspaceId } : "skip");
-  const bots = useQuery(api.bots.list, workspaceId ? { workspaceId } : "skip");
+  const activeBotId = location.pathname.match(/\/app\/bots\/([^/]+)/)?.[1] ?? null;
   const inboxCount = useQuery(api.conversations.needsCount, workspaceId ? { workspaceId } : "skip");
-  const unansweredCount = useQuery(api.unanswered.workspaceOpenCount, workspaceId ? { workspaceId } : "skip");
   const notifications = useQuery(api.notifications.list, workspaceId ? { workspaceId } : "skip");
   const unreadNotifications = useQuery(api.notifications.unreadCount, workspaceId ? { workspaceId } : "skip");
   const markNotificationRead = useMutation(api.notifications.markRead);
   const markAllNotificationsRead = useMutation(api.notifications.markAllRead);
-  const botIdMatch = location.pathname.match(/\/app\/bots\/([^/]+)/);
-  const activeBotId = botIdMatch ? botIdMatch[1] : null;
-  const activeBot = useQuery(api.bots.get, activeBotId ? { botId: activeBotId as never } : "skip");
   const paletteResults = useQuery(
     api.search.palette,
     paletteOpen && workspaceId ? { workspaceId, query: paletteQuery } : "skip",
@@ -284,244 +213,7 @@ export function AppShell() {
       <ConnectionBanner />
       <div className="flex flex-1">
         {/* Desktop sidebar */}
-        <aside className={cn("hidden shrink-0 flex-col gap-4 bg-[var(--bg-sidebar)] pb-4 pt-3 md:flex no-scrollbar transition-[width] duration-300 ease-[var(--ease)] overflow-x-hidden", sidebarCollapsed ? "w-[72px] px-2" : "w-[252px] px-3", "h-screen sticky top-0 overflow-y-auto")}>
-          <div className={cn("flex items-center justify-between", sidebarCollapsed ? "" : "px-1")}>
-            <span className="flex min-w-0 items-center gap-2">
-              <Logo size={22} className="text-[var(--text-1)]" />
-              {labelsVisible && (
-                <span className="truncate text-[15px] leading-6 font-medium tracking-[-0.02em] text-[var(--text-1)]">Parley</span>
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className="flex shrink-0 cursor-pointer items-center justify-center rounded-[var(--r-sm)] border-0 bg-transparent p-1.5 text-[var(--text-3)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]"
-            >
-              {sidebarCollapsed ? <ChevronsRight size={16} aria-hidden="true" /> : <ChevronsLeft size={16} aria-hidden="true" />}
-            </button>
-          </div>
-        
-
-        
-
-          <nav aria-label="Sections" className="flex flex-col gap-3">
-            <Stagger className="flex flex-col gap-4" gap={0.04}>
-              {SIDEBAR_GROUPS.map((group) => (
-                <div key={group.label} className="flex flex-col gap-1">
-                  {labelsVisible && (
-                    <Reveal>
-                      <span className="block px-3 pb-1 pt-1 text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">{group.label}</span>
-                    </Reveal>
-                  )}
-                  {group.items.map((item) => (
-                    <Reveal key={item.label}>
-                      <SidebarRow
-                        item={item}
-                        active={
-                          item.to === "/app"
-                            ? location.pathname === "/app"
-                            : item.to
-                              ? location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)
-                              : false
-                        }
-                        collapsed={sidebarCollapsed}
-                        badge={item.label === "Inbox" ? inboxCount ?? 0 : item.label === "Unanswered" ? unansweredCount ?? 0 : 0}
-                        onNavigate={(to) => navigate(to)}
-                      />
-                    </Reveal>
-                  ))}
-                </div>
-              ))}
-            </Stagger>
-          </nav>
-
-          <div className="mx-2" />
-
-          <div className="flex flex-col gap-1">
-            {labelsVisible && (
-              <div className="flex items-center justify-between px-3 py-1.5">
-                <span className="text-[11px] tracking-[0.08em] text-[var(--text-3)] uppercase">Bots</span>
-                <button
-                  type="button"
-                  onClick={() => navigate("/onboarding")}
-                  aria-label="New bot"
-                  title="New bot"
-                  className="cursor-pointer rounded-[var(--r-xs)] border-0 bg-transparent p-1 text-[var(--text-3)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]"
-                >
-                  <Bot size={16} strokeWidth={1.5} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-            <Link
-              to="/app/templates"
-              title={sidebarCollapsed ? "Templates" : undefined}
-              className={cn(
-                "flex items-center gap-2 rounded-[var(--r-sm)] px-3 py-2 text-[14px]",
-                location.pathname.startsWith("/app/templates")
-                  ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]"
-                  : "text-[var(--text-2)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]",
-              )}
-            >
-              <LayoutGrid size={16} strokeWidth={1.5} aria-hidden="true" />
-              {labelsVisible && <span className="truncate">Templates</span>}
-            </Link>
-            {(bots ?? []).length === 0 && labelsVisible ? (
-              <p className="px-3 pb-2 text-[13px] leading-5 text-[var(--text-3)]">
-                No bots yet.{" "}
-                <Link to="/onboarding" className="text-[var(--accent)] underline underline-offset-2">
-                  Set up a bot
-                </Link>
-              </p>
-            ) : (
-              (bots ?? []).map((bot) => {
-                const isActiveBot = bot._id === activeBotId;
-                return (
-                  <div key={bot._id} className="flex flex-col gap-1">
-                    <Link
-                      to={`/app/bots/${bot._id}/knowledge`}
-                      title={sidebarCollapsed ? bot.name : undefined}
-                      className={cn(
-                        "flex items-center gap-2 rounded-[var(--r-sm)] px-3 py-2 text-[14px]",
-                        isActiveBot
-                          ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]"
-                          : "text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]",
-                      )}
-                    >
-                      <Bot size={16} strokeWidth={1.5} aria-hidden="true" />
-                      {labelsVisible && <span className="truncate">{bot.name}</span>}
-                    </Link>
-                    {isActiveBot && labelsVisible && (
-                      <div className="relative ml-3 pl-4">
-                        <span className="absolute bottom-2 left-[7px] top-2 w-px bg-[var(--hairline)]" aria-hidden="true" />
-                        <Stagger className="flex flex-col gap-0.5" gap={0.03}>
-                          {BOT_SECTIONS.map((section) => {
-                            const base = `/app/bots/${bot._id}`;
-                            const isActiveSection =
-                              section.segment === "knowledge"
-                                ? location.pathname.startsWith(`${base}/knowledge`)
-                                : location.pathname === `${base}/${section.segment}`;
-                            const Icon = section.icon;
-                            return (
-                              <Reveal key={section.label}>
-                                <Link
-                                  to={`${base}/${section.segment}`}
-                                  aria-current={isActiveSection ? "page" : undefined}
-                                  className={cn(
-                                    "relative flex items-center gap-2 rounded-[var(--r-xs)] px-2 py-1.5 text-[13px] transition-colors hover:bg-[var(--bg-surface-2)]",
-                                    isActiveSection
-                                      ? "bg-[var(--bg-surface-2)] font-medium text-[var(--text-1)]"
-                                      : "text-[var(--text-2)]",
-                                  )}
-                                >
-                                  <span
-                                    aria-hidden="true"
-                                    className={cn(
-                                      "absolute -left-[12px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full transition-colors",
-                                      isActiveSection ? "bg-[var(--ink)]" : "bg-[var(--text-3)]/40",
-                                    )}
-                                  />
-                                  <Icon size={15} aria-hidden="true" />
-                                  <span className="truncate">{section.label}</span>
-                                  {section.segment === "review" && activeBot && activeBot.counts.reviewQueue > 0 && (
-                                    <span className="tabular ml-auto rounded-full bg-[var(--accent-soft)] px-1.5 text-[11px] font-medium text-[var(--accent)]">
-                                      {activeBot.counts.reviewQueue}
-                                    </span>
-                                  )}
-                                </Link>
-                              </Reveal>
-                            );
-                          })}
-                        </Stagger>
-                      </div>
-                    )}
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          <div className="flex-1" />
-
-          <div
-            className={cn(
-              "mx-1 flex flex-col gap-0.5 rounded-[var(--r-md)] bg-[var(--bg-surface)] p-1.5",
-              sidebarCollapsed && "items-center",
-            )}
-          >
-            {usage && (
-              !labelsVisible ? (
-                <div
-                  className="flex justify-center py-1"
-                  title={`${usage.conversations} of ${usage.limits?.conversations ?? "unlimited"} conversations · ${usage.planName} plan`}
-                >
-                  {usage.limits?.conversations ? (
-                    <Donut
-                      size={40}
-                      segments={[
-                        { name: "Used", value: usage.conversations, fill: "var(--ink)" },
-                        { name: "Remaining", value: Math.max(0, (usage.limits?.conversations ?? 0) - usage.conversations), fill: "hatch" },
-                      ]}
-                    >
-                      <span className="tabular text-[10px] font-medium leading-3">{usage.conversations}</span>
-                    </Donut>
-                  ) : (
-                    <span className="tabular text-[14px] font-light">{usage.conversations}</span>
-                  )}
-                </div>
-              ) : (
-                <div className="flex items-center gap-2.5 rounded-[var(--r-sm)] px-2 py-1.5">
-                  {usage.limits?.conversations ? (
-                    <Donut
-                      size={44}
-                      segments={[
-                        { name: "Used", value: usage.conversations, fill: "var(--ink)" },
-                        { name: "Remaining", value: Math.max(0, (usage.limits?.conversations ?? 0) - usage.conversations), fill: "hatch" },
-                      ]}
-                    >
-                      <span className="tabular text-[11px] font-medium leading-3">{usage.conversations}</span>
-                    </Donut>
-                  ) : (
-                    <span className="tabular text-[18px] font-light">{usage.conversations}</span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="tabular text-[12px] leading-4 font-medium">
-                      {usage.limits?.conversations ? `of ${usage.limits.conversations}` : "conversations"}
-                    </p>
-                    <p className="truncate text-[11px] leading-4 text-[var(--text-3)]">{usage.planName} plan</p>
-                  </div>
-                </div>
-              )
-            )}
-
-            <Link
-              to="/app/profile"
-              title={sidebarCollapsed ? "Profile" : undefined}
-              aria-current={location.pathname.startsWith("/app/profile") ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-2.5 rounded-[var(--r-sm)] px-2 py-1.5 transition-colors hover:bg-[var(--bg-surface-2)]",
-                location.pathname.startsWith("/app/profile") && "bg-[var(--bg-surface-2)]",
-                sidebarCollapsed && "justify-center px-1.5",
-              )}
-            >
-            <Avatar name={me?.name ?? "Parley"} size={32} variant="beam" />
-            {labelsVisible && (
-              <>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] leading-5 font-medium text-[var(--text-1)]">
-                    {me?.name ?? "Your account"}
-                  </span>
-                  {me?.email && (
-                    <span className="block truncate text-[11px] leading-4 text-[var(--text-3)]">{me.email}</span>
-                  )}
-                </span>
-                <ChevronRight size={14} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
-              </>
-            )}
-          </Link>
-          </div>
-
-        </aside>
+        <Sidebar collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
 
         {/* Main area */}
         <div className="flex min-w-0 flex-1 flex-col">
@@ -607,6 +299,18 @@ export function AppShell() {
                             </ul>
                           )}
                         </div>
+                        <div className="mt-1 border-t border-[var(--hairline)] pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotificationsOpen(false);
+                              setLedgerOpen(true);
+                            }}
+                            className="w-full cursor-pointer rounded-[var(--r-xs)] border-0 bg-transparent px-2.5 py-2 text-left text-[12px] text-[var(--text-2)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]"
+                          >
+                            View all activity
+                          </button>
+                        </div>
                       </div>
                     </BlurFade>
                   )}
@@ -682,7 +386,7 @@ export function AppShell() {
                         ? location.pathname === "/app"
                         : location.pathname === item.to || location.pathname.startsWith(`${item.to}/`)
                     }
-                    count={item.label === "Inbox" ? inboxCount ?? 0 : item.label === "Unanswered" ? unansweredCount ?? 0 : 0}
+                    count={item.label === "Inbox" ? inboxCount ?? 0 : 0}
                   />
                 ))}
               </nav>
@@ -767,6 +471,7 @@ export function AppShell() {
                 ].filter((screen) => !q || screen.label.toLowerCase().includes(q));
                 const go = (to: string) => {
                   if (to === "/app/ask") setAskOpen(true);
+                  else if (to === "/app/activity") setLedgerOpen(true);
                   else navigate(to);
                   setPaletteOpen(false);
                   setPaletteQuery("");
@@ -874,7 +579,6 @@ export function AppShell() {
             </div>
             <div className="mt-4 flex flex-col gap-1">
               {[
-                { label: "Unanswered", to: "/app/unanswered" },
                 { label: "Bots", to: "/app/bots" },
                 { label: "Templates", to: "/app/templates" },
                 { label: "Insights", to: "/app/insights" },
@@ -890,7 +594,8 @@ export function AppShell() {
                   key={item.to}
                   type="button"
                   onClick={() => {
-                    navigate(item.to);
+                    if (item.to === "/app/activity") setLedgerOpen(true);
+                    else navigate(item.to);
                     setMoreOpen(false);
                   }}
                   className="flex items-center gap-2 rounded-[var(--r-sm)] border-0 bg-transparent px-2 py-2.5 text-left text-[14px] hover:bg-[var(--bg-surface-2)]"
@@ -920,70 +625,8 @@ export function AppShell() {
       )}
 
       <AskDock open={askOpen} onOpenChange={setAskOpen} />
+      <LedgerDialog open={ledgerOpen} onOpenChange={setLedgerOpen} />
     </div>
-  );
-}
-
-function SidebarRow({
-  item,
-  active,
-  badge = 0,
-  collapsed = false,
-  onNavigate,
-}: {
-  item: NavItem;
-  active: boolean;
-  badge?: number;
-  collapsed?: boolean;
-  onNavigate: (to: string) => void;
-}) {
-  const Icon = item.icon;
-  const content = (
-    <>
-      <Icon size={18} weight={active ? "duotone" : "light"} aria-hidden="true" />
-      {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
-      {!collapsed && badge > 0 && (
-        <span className="tabular rounded-full bg-[var(--accent-soft)] px-1.5 text-[11px] font-medium text-[var(--accent)]">
-          {badge}
-        </span>
-      )}
-      {collapsed && badge > 0 && (
-        <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-      )}
-    </>
-  );
-  const base = cn(
-    "relative flex w-full items-center gap-3 rounded-[var(--r-sm)] px-3 py-2.5 text-left text-[14px] transition-colors",
-    collapsed && "justify-center px-2",
-  );
-  if (!item.ready || !item.to) {
-    return (
-      <span
-        aria-disabled="true"
-        title="This screen arrives in a later phase"
-        className={cn(base, "cursor-not-allowed text-[var(--text-3)]")}
-      >
-        {content}
-      </span>
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => item.to && onNavigate(item.to)}
-      title={collapsed ? item.label : undefined}
-      className={cn(
-        base,
-        "cursor-pointer border-0",
-        active
-          ? collapsed
-            ? "bg-[var(--ink)] font-medium text-[var(--ink-text)]"
-            : "bg-[var(--bg-surface)] font-medium text-[var(--text-1)]"
-          : "bg-transparent text-[var(--text-2)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]",
-      )}
-    >
-      {content}
-    </button>
   );
 }
 

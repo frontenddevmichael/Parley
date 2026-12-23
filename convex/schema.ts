@@ -178,6 +178,7 @@ export default defineSchema({
     supersedes: v.optional(v.id("facts")),
   })
     .index("by_bot_status", ["botId", "status"])
+    .index("by_bot", ["botId"])
     .index("by_source", ["sourceId"])
     .index("by_bot_category", ["botId", "category"])
     .vectorIndex("by_embedding", {
@@ -196,7 +197,9 @@ export default defineSchema({
     factBId: v.id("facts"),
     status: v.union(v.literal("open"), v.literal("resolved")),
     resolvedFactId: v.optional(v.id("facts")),
-  }).index("by_bot_status", ["botId", "status"]),
+  })
+    .index("by_bot_status", ["botId", "status"])
+    .index("by_bot", ["botId"]),
 
   interviewMessages: defineTable({
     botId: v.id("bots"),
@@ -265,7 +268,9 @@ export default defineSchema({
     conversationId: v.id("conversations"),
     origin: v.string(),
     expiresAt: v.number(),
-  }).index("by_token", ["token"]),
+  })
+    .index("by_token", ["token"])
+    .index("by_bot", ["botId"]),
 
   unansweredQuestions: defineTable({
     botId: v.id("bots"),
@@ -279,6 +284,7 @@ export default defineSchema({
     answeredBy: v.optional(v.id("users")),
   })
     .index("by_bot_status", ["botId", "status"])
+    .index("by_bot", ["botId"])
     .index("by_workspace_status", ["workspaceId", "status"])
     .vectorIndex("by_embedding", {
       vectorField: "embedding",
@@ -328,9 +334,10 @@ export default defineSchema({
     url: v.string(),
     status: v.union(v.literal("pending"), v.literal("paid"), v.literal("failed"), v.literal("expired")),
     paidAt: v.optional(v.number()),
-  })
+    })
     .index("by_reference", ["reference"])
-    .index("by_workspace", ["workspaceId"]),
+    .index("by_workspace", ["workspaceId"])
+    .index("by_bot", ["botId"]),
 
   channels: defineTable({
     botId: v.id("bots"),
@@ -376,7 +383,9 @@ export default defineSchema({
     summary: v.string(),
     stats: v.any(),
     sentAt: v.optional(v.number()),
-  }).index("by_workspace_week", ["workspaceId", "weekStart"]),
+  })
+    .index("by_workspace_week", ["workspaceId", "weekStart"])
+    .index("by_bot", ["botId"]),
 
   activity: defineTable({
     workspaceId: v.id("workspaces"),
@@ -485,7 +494,9 @@ export default defineSchema({
     token: v.string(),
     kind: v.literal("client_report"),
     expiresAt: v.optional(v.number()),
-  }).index("by_token", ["token"]),
+  })
+    .index("by_token", ["token"])
+    .index("by_bot", ["botId"]),
 
   systemEvents: defineTable({
     level: v.union(v.literal("info"), v.literal("warn"), v.literal("error")),

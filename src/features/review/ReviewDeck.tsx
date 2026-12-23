@@ -5,12 +5,25 @@ import { motion } from "motion/react";
 import { Check, X } from "@/components/icons";
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
-import { Chip } from "@/components/ui/Chip";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
 import { BlurFade } from "@/components/motion/Reveal";
+import { lineField } from "@/features/builder/controls";
 
 type UndoEntry = { factId: string; status: "pending" | "conflict" };
+
+const CATEGORIES = [
+  "pricing",
+  "products",
+  "delivery",
+  "payments",
+  "returns",
+  "hours",
+  "location",
+  "contact",
+  "policies",
+  "other",
+];
 
 export function ReviewDeck() {
   const { botId } = useParams();
@@ -29,6 +42,8 @@ export function ReviewDeck() {
   const [reviewedCount, setReviewedCount] = useState(0);
   const [dragX, setDragX] = useState(0);
   const dragStart = useRef<number | null>(null);
+  const editRef = useRef<HTMLTextAreaElement>(null);
+  const wasEditing = useRef(false);
   const [bulkBusy, setBulkBusy] = useState(false);
 
   const cards = useMemo(() => queue ?? [], [queue]);
@@ -62,6 +77,19 @@ export function ReviewDeck() {
     setEditing(false);
     await restoreFact({ factId: last.factId as never, status: last.status });
   }, [undoStack, restoreFact]);
+
+  useEffect(() => {
+    if (editing) {
+      const field = editRef.current;
+      if (field) {
+        field.focus();
+        field.setSelectionRange(field.value.length, field.value.length);
+      }
+    } else if (wasEditing.current) {
+      document.querySelector<HTMLButtonElement>("[data-review-edit]")?.focus();
+    }
+    wasEditing.current = editing;
+  }, [editing]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -117,19 +145,19 @@ export function ReviewDeck() {
 
   if (!current) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-5 px-5 text-center">
-        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
-          <Check size={28} strokeWidth={2} aria-hidden="true" />
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-2 text-center">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-1)]">
+          <Check size={26} strokeWidth={2} aria-hidden="true" />
         </span>
-        <h1 className="text-[34px] leading-[40px] font-semibold tracking-[-0.02em]">
+        <h1 className="text-[32px] leading-[38px] font-semibold tracking-[-0.035em] md:text-[38px] md:leading-[44px]">
           {reviewedCount > 0 ? `${reviewedCount} facts reviewed` : "Nothing to review"}
         </h1>
-        <p className="max-w-sm text-[15px] text-[var(--text-2)]">
+        <p className="max-w-sm text-[14px] leading-6 text-[var(--text-2)]">
           {reviewedCount > 0
             ? "Parley will use the confirmed facts when it answers customers."
             : "New facts appear here when Parley learns from a source."}
         </p>
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
           <Link to={`/app/bots/${botId}/sandbox`}>
             <Button variant="secondary">Test in sandbox</Button>
           </Link>
@@ -145,40 +173,37 @@ export function ReviewDeck() {
     (current.confidence ?? 0.5) >= 0.9 ? "High" : (current.confidence ?? 0.5) >= 0.6 ? "Medium" : "Low";
 
   return (
-    <BlurFade className="flex min-h-[calc(100vh-10rem)] flex-col">
-      <header className="flex h-14 items-center justify-between px-1 md:px-2">
+    <BlurFade className="flex min-h-[calc(100vh-11rem)] flex-col">
+      <header className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => navigate(`/app/bots/${botId}/knowledge`)}
           aria-label="Close review"
-          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-[var(--r-sm)] border-0 bg-transparent text-[var(--text-2)] hover:bg-[var(--bg-surface-2)]"
+          className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-[var(--text-2)] transition-colors hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]"
         >
           <X size={20} aria-hidden="true" />
         </button>
-        <span className="tabular text-[14px] font-medium" aria-live="polite">
+        <span className="tabular text-[13px] font-medium text-[var(--text-2)]" aria-live="polite">
           {reviewedCount + 1 > total ? total : reviewedCount + 1} of {total}
         </span>
-        <div className="flex items-center gap-1">
-          <Button size="sm" variant="ghost" disabled={!canEdit || bulkBusy} onClick={() => void confirmHighConfidence()}>
-            Confirm high confidence
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!canEdit || bulkBusy}
+          onClick={() => void confirmHighConfidence()}
+        >
+          Confirm high confidence
+        </Button>
       </header>
-      <div className="h-0.5 w-full bg-[var(--bg-surface-2)]">
+      <div className="mt-2 h-px w-full bg-[var(--line)]">
         <div
-          className="h-full bg-[var(--accent)] transition-all"
+          className="h-px bg-[var(--ink)] transition-all"
           style={{ width: `${total ? (reviewedCount / total) * 100 : 0}%` }}
         />
       </div>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-8">
-        <div className="relative w-full max-w-[520px]">
-          {cards[1] && (
-            <div className="absolute inset-x-4 top-4 h-full rounded-[var(--r-lg)] bg-[var(--bg-surface)] opacity-60 shadow-[var(--sh-1)]" />
-          )}
-          {cards[2] && (
-            <div className="absolute inset-x-8 top-8 h-full rounded-[var(--r-lg)] bg-[var(--bg-surface)] opacity-30 shadow-[var(--sh-1)]" />
-          )}
+      <main className="flex flex-1 items-center justify-center px-1 py-10">
+        <div className="relative w-full max-w-[580px]">
           <motion.article
             key={current._id}
             initial={{ opacity: 0, y: 8 }}
@@ -202,45 +227,53 @@ export function ReviewDeck() {
               if (delta > 90) void applyConfirm(current._id, current.status as "pending" | "conflict");
               else if (delta < -90) void applyReject(current._id, current.status as "pending" | "conflict");
             }}
-            className="relative rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-6 shadow-[var(--sh-2)]"
-            style={{
-              borderLeft: dragX > 30 ? "3px solid var(--accent)" : dragX < -30 ? "3px solid var(--danger)" : undefined,
-            }}
+            className="relative"
           >
-            <div className="flex flex-wrap items-center gap-2">
-              <Chip tone={current.status === "conflict" ? "warn" : "neutral"}>{current.category}</Chip>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-[var(--text-3)]">
+              <span className="rounded-full bg-[var(--bg-surface-2)] px-2.5 py-1 text-[var(--text-2)]">
+                {current.category}
+              </span>
+              {current.status === "conflict" && <span className="text-[var(--warn)]">Conflict</span>}
               {current.source && (
-                <Chip>
+                <span className="truncate">
                   {current.source.title}
                   {current.source.url ? " · website" : ""}
-                </Chip>
+                </span>
               )}
-              <Chip tone={confidenceLabel === "High" ? "accent" : "neutral"}>{confidenceLabel} confidence</Chip>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    confidenceLabel === "High" ? "bg-[var(--ok)]" : "bg-[var(--text-3)]",
+                  )}
+                />
+                {confidenceLabel} confidence
+              </span>
             </div>
             {editing ? (
-              <div className="mt-4 flex flex-col gap-3">
+              <div className="mt-5 flex flex-col gap-4">
                 <textarea
+                  ref={editRef}
                   aria-label="Edit statement"
                   rows={4}
                   value={editText}
                   onChange={(e) => setEditText(e.target.value)}
-                  className="w-full rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] p-3 text-[17px] leading-6 text-[var(--text-1)] focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
+                  className={cn(lineField, "resize-y pb-2 text-[20px] leading-7")}
                 />
                 <select
                   aria-label="Category"
                   value={editCategory}
                   onChange={(e) => setEditCategory(e.target.value)}
-                  className="h-11 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-3 text-[14px]"
+                  className="h-11 w-fit cursor-pointer rounded-none border-0 border-b border-[var(--line)] bg-transparent pr-2 text-[14px] text-[var(--text-1)] focus:border-[var(--ink)] focus:outline-none"
                 >
-                  {["pricing", "products", "delivery", "payments", "returns", "hours", "location", "contact", "policies", "other"].map(
-                    (c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ),
-                  )}
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
                 </select>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     disabled={!canEdit || !editText.trim()}
@@ -263,9 +296,11 @@ export function ReviewDeck() {
               </div>
             ) : (
               <>
-                <p className="mt-4 text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">{current.statement}</p>
+                <p className="mt-5 text-[26px] leading-[34px] font-semibold tracking-[-0.025em] text-[var(--text-1)] md:text-[32px] md:leading-[40px]">
+                  {current.statement}
+                </p>
                 {current.evidence && (
-                  <blockquote className="mt-4 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3.5 text-[14px] leading-6 text-[var(--text-2)]">
+                  <blockquote className="m-0 mt-5 border-0 border-l border-[var(--line)] pl-4 text-[14px] leading-6 text-[var(--text-2)]">
                     “{current.evidence}”
                   </blockquote>
                 )}
@@ -275,7 +310,7 @@ export function ReviewDeck() {
         </div>
       </main>
 
-      <footer className="flex flex-wrap items-center justify-center gap-3 px-4 pb-8">
+      <footer className="flex flex-wrap items-center justify-center gap-2 pb-6">
         <Button
           variant="secondary"
           disabled={!canEdit || editing}
@@ -284,6 +319,7 @@ export function ReviewDeck() {
           Reject
         </Button>
         <Button
+          data-review-edit="true"
           variant="secondary"
           disabled={!canEdit || editing}
           onClick={() => {
@@ -304,7 +340,7 @@ export function ReviewDeck() {
           Undo
         </Button>
       </footer>
-      <p className={cn("pb-4 text-center text-[12px] text-[var(--text-3)]")}>
+      <p className="pb-4 text-center text-[11px] text-[var(--text-3)]">
         Keys: ← reject · → confirm · E edit · Z undo · Esc close
       </p>
     </BlurFade>

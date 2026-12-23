@@ -57,6 +57,14 @@
   --sh-tab: 0 0 0 1px rgba(17, 17, 19, 0.12), 0 1px 2px rgba(17, 17, 19, 0.1);
   /* Floating dock (Ask Parley): one soft elevation, no stacked shadows. */
   --sh-dock: 0 16px 40px rgba(17, 17, 19, 0.14);
+  /* Builder preview stage: one soft hero elevation. */
+  --sh-stage: 0 30px 70px -28px rgba(17, 17, 19, 0.42);
+  /* Figma-style pointer set: arrow, pressed arrow, hand, text beam, not-allowed. */
+  --cursor-arrow: url("/cursors/arrow-light.svg") 5 5, default;
+  --cursor-arrow-pressed: url("/cursors/arrow-light-pressed.svg") 5 5, default;
+  --cursor-hand: url("/cursors/hand-light.svg") 12 3, pointer;
+  --cursor-text: url("/cursors/text-light.svg") 12 12, text;
+  --cursor-not-allowed: url("/cursors/notallowed-light.svg") 12 12, not-allowed;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -100,6 +108,13 @@
   --sh-rail: inset 0 1px 2px rgba(0, 0, 0, 0.5);
   --sh-tab: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.45);
   --sh-dock: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --sh-stage: 0 30px 80px -24px rgba(0, 0, 0, 0.72);
+  /* Figma-style pointer set: arrow, pressed arrow, hand, text beam, not-allowed. */
+  --cursor-arrow: url("/cursors/arrow-dark.svg") 5 5, default;
+  --cursor-arrow-pressed: url("/cursors/arrow-dark-pressed.svg") 5 5, default;
+  --cursor-hand: url("/cursors/hand-dark.svg") 12 3, pointer;
+  --cursor-text: url("/cursors/text-dark.svg") 12 12, text;
+  --cursor-not-allowed: url("/cursors/notallowed-dark.svg") 12 12, not-allowed;
 }
 
 * {
@@ -134,6 +149,7 @@ body {
   margin: 0;
   background: var(--bg-canvas);
   color: var(--text-1);
+  cursor: var(--cursor-arrow);
   font-family: var(--font-sans);
   font-weight: 300;
   font-size: 15px;
@@ -151,6 +167,69 @@ h3 {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Borderless builder fields: focus shows as a thicker ink underline, not a box. */
+.line-field:focus-visible {
+  outline: none;
+  border-color: var(--ink);
+  box-shadow: 0 1px 0 0 var(--ink);
+}
+
+html[data-cursor-pressed] body {
+  cursor: var(--cursor-arrow-pressed);
+}
+
+/* Keep the text beam inside fields while the rest of the app uses the pointer set. */
+input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="file"]):not([type="range"]):not([type="color"]),
+textarea,
+[contenteditable="true"] {
+  cursor: var(--cursor-text);
+}
+
+/* Figma-style hand on everything clickable, replacing the browser hand. */
+.cursor-pointer,
+a[href]:not([aria-disabled="true"]),
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+select:not(:disabled),
+summary {
+  cursor: var(--cursor-hand);
+}
+
+:disabled,
+[aria-disabled="true"] {
+  cursor: var(--cursor-not-allowed);
+}
+
+/* Soft click pulse under the pointer. CursorFX skips it when reduced motion is on. */
+.cursor-ring {
+  position: fixed;
+  z-index: 9999;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  animation: cursor-ring 360ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes cursor-ring {
+  from {
+    transform: scale(0.25);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor-ring {
+    display: none;
+  }
 }
 
 /* In @layer components so Tailwind utilities (p-4, hover:shadow-*) can override them. */

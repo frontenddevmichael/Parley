@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import {
@@ -7,11 +7,10 @@ import {
   BookOpen,
   Check,
   ChevronRight,
-  CurrencyNgn,
+  Coins,
   Flask,
   Hourglass,
   Info,
-  Lightning,
   Plus,
   Rocket,
   SealCheck,
@@ -66,35 +65,6 @@ function EstimateInfo({ text }: { text: string }) {
         </span>
       )}
     </span>
-  );
-}
-
-function Stat({
-  icon: Icon,
-  label,
-  value,
-  caption,
-  color,
-}: {
-  icon: typeof Lightning;
-  label: ReactNode;
-  value: string | number;
-  caption: string;
-  color: string;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3.5">
-      <dt className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-[var(--text-2)]">
-        <Icon size={13} style={{ color }} aria-hidden="true" />
-        <span className="truncate">{label}</span>
-      </dt>
-      <dd className="m-0">
-        <span className="tabular block text-[26px] font-medium leading-8 tracking-[-0.02em] text-[var(--text-1)]">
-          {value}
-        </span>
-        <span className="block text-[11px] leading-4 text-[var(--text-3)]">{caption}</span>
-      </dd>
-    </div>
   );
 }
 
@@ -279,98 +249,150 @@ export function Overview() {
       )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Reveal className="lg:col-span-12">
-          <Card className="flex h-full flex-col p-[18px] md:p-6">
-            <CardTitle note={`last ${range} days`}>This period</CardTitle>
-            <dl className="m-0 mt-4 grid flex-1 grid-cols-1 gap-3 p-0 sm:grid-cols-3">
-              <Stat
-                icon={Lightning}
-                color="var(--ok)"
-                label="Resolved by Parley"
-                value={rate === null ? "—" : `${Math.round(rate * 100)}%`}
-                caption="without a handoff"
-              />
-              <Stat
-                icon={Hourglass}
-                color="var(--warn)"
-                label="Waiting on you"
-                value={waiting}
-                caption={waiting > 0 ? "for a reply now" : "all clear"}
-              />
-              <Stat
-                icon={CurrencyNgn}
-                color="var(--info)"
-                label={
-                  <>
-                    Revenue recovered
-                    <EstimateInfo text="Estimated from resolved chats marked price check or ready to buy. We multiply those chats by 15% and your average order value. Set your average order value in Insights." />
-                  </>
-                }
-                value={overview.avgOrderValueKobo === null ? "—" : formatNairaCompact(overview.estRecoveredKobo)}
-                caption={overview.avgOrderValueKobo === null ? "set AOV in Insights" : "estimated"}
-              />
-            </dl>
-          </Card>
-        </Reveal>
-
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Reveal className="lg:col-span-7">
-          <Card className="h-full p-[18px] md:p-6">
-            <CardTitle to="/app/inbox" action="Open inbox" note={waiting > 0 ? `${waiting} waiting` : undefined}>
-              Needs you
-            </CardTitle>
-            {waiting === 0 ? (
-              <div className="mt-3 flex items-center gap-3 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--ok-soft)] text-[var(--ok)]" aria-hidden="true">
-                  <Check size={16} weight="bold" />
+          <div className="flex h-full flex-col rounded-[var(--r-lg)] bg-[var(--bg-surface)]">
+            <div className="grid grid-cols-1 divide-y divide-[var(--bg-surface-2)] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <div className="flex min-w-0 flex-col gap-1.5 p-4">
+                <span className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-[var(--text-2)]">
+                  <SealCheck size={14} className="shrink-0 text-[var(--ok)]" aria-hidden="true" />
+                  <span className="truncate">Resolved by Parley</span>
                 </span>
-                <p className="text-[13px] leading-5 text-[var(--text-2)]">Nothing is waiting. Parley will ask you when a customer needs help.</p>
+                <span className="tabular text-[24px] font-semibold leading-7 tracking-[-0.02em] text-[var(--text-1)]">
+                  {rate === null ? "—" : `${Math.round(rate * 100)}%`}
+                </span>
+                <span className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[var(--text-2)]">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--ok)]" aria-hidden="true" />
+                    <span className="truncate">Resolved chats</span>
+                  </span>
+                  <span className="tabular shrink-0 font-medium text-[var(--ok)]">{overview.resolvedByBot}</span>
+                </span>
               </div>
-            ) : (
-              <ul className="m-0 mt-2 flex list-none flex-col gap-0.5 p-0">
-                {(handoffs?.page ?? []).map((conv) => (
-                  <li key={conv._id}>
-                    <Link
-                      to={`/app/inbox/${conv._id}`}
-                      className="flex items-center gap-3 rounded-[var(--r-sm)] px-2 py-2 no-underline transition-colors hover:bg-[var(--bg-surface-2)]"
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[12px] font-medium text-[var(--text-2)]" aria-hidden="true">
-                        {conv.visitor.label.slice(0, 1).toUpperCase()}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] font-medium text-[var(--text-1)]">{conv.visitor.label}</span>
-                        <span className="block truncate text-[13px] text-[var(--text-2)]">{conv.lastMessagePreview}</span>
-                      </span>
-                      <span className="shrink-0 text-[12px] text-[var(--text-3)]">{formatRelative(conv.lastMessageAt)}</span>
-                    </Link>
-                  </li>
-                ))}
-                {unresolved.slice(0, 3).map((q) => (
-                  <li key={q._id}>
-                    <Link
-                      to="/app/unanswered"
-                      className="flex items-center gap-3 rounded-[var(--r-sm)] px-2 py-2 no-underline transition-colors hover:bg-[var(--bg-surface-2)]"
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--warn-soft)] text-[var(--warn)]" aria-hidden="true">
-                        <Hourglass size={15} weight="duotone" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] font-medium text-[var(--text-1)]">{q.question}</span>
-                        <span className="block text-[13px] text-[var(--text-2)]">
-                          {q.botName} · asked {q.count} {q.count === 1 ? "time" : "times"}
+
+              <div className="group/wait relative flex min-w-0 flex-col gap-1.5 p-4">
+                <span className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-[var(--text-2)]">
+                  <Hourglass size={14} className="shrink-0 text-[var(--warn)]" aria-hidden="true" />
+                  <span className="truncate">Waiting on you</span>
+                </span>
+                <span className="tabular text-[24px] font-semibold leading-7 tracking-[-0.02em] text-[var(--text-1)]">
+                  {waiting}
+                </span>
+                <span className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[var(--text-2)]">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--warn)]" aria-hidden="true" />
+                    <span className="truncate">Unanswered</span>
+                  </span>
+                  <span className="tabular shrink-0 font-medium text-[var(--warn)]">{openQuestions ?? 0}</span>
+                </span>
+                <div
+                  role="tooltip"
+                  className="pointer-events-none invisible absolute left-4 top-full z-30 mt-1 w-[260px] rounded-[var(--r-md)] bg-[var(--bg-surface)] p-3 text-[12px] leading-5 opacity-0 shadow-[var(--sh-dock)] transition-opacity duration-150 group-hover/wait:visible group-hover/wait:opacity-100 group-focus-within/wait:visible group-focus-within/wait:opacity-100"
+                >
+                  <span className="flex flex-col gap-1.5">
+                    {(handoffs?.page ?? []).slice(0, 2).map((conv) => (
+                      <span key={conv._id} className="flex items-center gap-2">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--warn)]" aria-hidden="true" />
+                        <span className="truncate text-[var(--text-1)]">{conv.visitor.label}</span>
+                        <span className="ml-auto shrink-0 text-[var(--text-3)]">
+                          {formatRelative(conv.lastMessageAt)}
                         </span>
                       </span>
-                      <ArrowRight size={14} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+                    ))}
+                    {unresolved.slice(0, 2).map((q) => (
+                      <span key={q._id} className="flex items-center gap-2">
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--text-3)]" aria-hidden="true" />
+                        <span className="truncate text-[var(--text-1)]">{q.question}</span>
+                        <span className="ml-auto shrink-0 text-[var(--text-3)]">{q.count}×</span>
+                      </span>
+                    ))}
+                    {waiting === 0 && <span className="text-[var(--text-3)]">Nothing waiting right now.</span>}
+                    <span className="mt-0.5 text-[11px] text-[var(--text-3)]">Open the inbox for the full list.</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex min-w-0 flex-col gap-1.5 p-4">
+                <span className="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-[var(--text-2)]">
+                  <Coins size={14} className="shrink-0 text-[var(--info)]" aria-hidden="true" />
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="truncate">Revenue recovered</span>
+                    <EstimateInfo text="Estimated from resolved chats marked price check or ready to buy. We multiply those chats by 15% and your average order value. Set your average order value in Insights." />
+                  </span>
+                </span>
+                <span className="tabular text-[24px] font-semibold leading-7 tracking-[-0.02em] text-[var(--text-1)]">
+                  {overview.avgOrderValueKobo === null ? "—" : formatNairaCompact(overview.estRecoveredKobo)}
+                </span>
+                <span className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[var(--text-2)]">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--info)]" aria-hidden="true" />
+                    <span className="truncate">Estimated missed</span>
+                  </span>
+                  <span className="tabular shrink-0 font-medium text-[var(--info)]">
+                    {overview.avgOrderValueKobo === null ? "—" : formatNairaCompact(overview.estMissedKobo)}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[var(--bg-surface-2)] px-4 py-2 text-[12px] text-[var(--text-2)]">
+              <span>Last {range} days</span>
+              <span className="flex items-center gap-3">
+                <Link to="/app/inbox" className="no-underline hover:text-[var(--text-1)]">
+                  Open inbox
+                </Link>
+                <Link
+                  to="/app/insights"
+                  className="flex items-center gap-1.5 no-underline hover:text-[var(--text-1)]"
+                >
+                  See details <ArrowRight size={13} aria-hidden="true" />
+                </Link>
+              </span>
+            </div>
+          </div>
+        </Reveal>
+
+        <Reveal className="lg:col-span-5">
+          <Card className="flex h-full flex-col p-[18px] md:p-6">
+            <CardTitle to="/app/insights" action="Open insights">
+              Channels
+            </CardTitle>
+            {overview.channelSplit.length === 0 ? (
+              <p className="mt-3 text-[14px] text-[var(--text-3)]">Channels appear when conversations arrive.</p>
+            ) : (
+              <div className="mt-3 flex flex-1 items-center gap-4">
+                <Donut
+                  size={132}
+                  segments={overview.channelSplit.map((c, i) => ({
+                    name: channelLabel(c.channel),
+                    value: c.count,
+                    fill: CHANNEL_FILLS[i % CHANNEL_FILLS.length],
+                  }))}
+                >
+                  <span className="tabular text-[26px] leading-7 font-light tracking-[-0.03em]">{totalChannels}</span>
+                </Donut>
+                <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-2.5 p-0">
+                  {overview.channelSplit.map((c, i) => {
+                    const fill = CHANNEL_FILLS[i % CHANNEL_FILLS.length];
+                    return (
+                      <li key={c.channel} className="flex items-center justify-between gap-2 text-[13px]">
+                        <span className="flex min-w-0 items-center gap-2 text-[var(--text-2)]">
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: fill }} aria-hidden="true" />
+                          <span className="truncate">{channelLabel(c.channel)}</span>
+                        </span>
+                        <span className="tabular shrink-0 text-[var(--text-1)]">
+                          {c.count} · {Math.round(c.share * 100)}%
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
           </Card>
         </Reveal>
+      </div>
 
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Reveal className="lg:col-span-5">
           <Card className="flex h-full flex-col p-[18px] md:p-6">
             <CardTitle note={`last ${range} days`}>Summary</CardTitle>
@@ -401,53 +423,10 @@ export function Overview() {
                 </div>
               ))}
             </dl>
-
-            <div className="mt-4 flex-1 border-t border-[var(--hairline)] pt-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-[var(--text-3)]">Channels</p>
-                <Link to="/app/insights" className="text-[12px] text-[var(--text-3)] no-underline hover:text-[var(--text-1)]">
-                  Open insights
-                </Link>
-              </div>
-              {overview.channelSplit.length === 0 ? (
-                <p className="mt-2 text-[13px] text-[var(--text-3)]">Channels appear when conversations arrive.</p>
-              ) : (
-                <div className="mt-2.5 flex items-center gap-3">
-                  <Donut
-                    size={92}
-                    segments={overview.channelSplit.map((c, i) => ({
-                      name: channelLabel(c.channel),
-                      value: c.count,
-                      fill: CHANNEL_FILLS[i % CHANNEL_FILLS.length],
-                    }))}
-                  >
-                    <span className="tabular text-[18px] leading-5 font-light tracking-[-0.02em]">{totalChannels}</span>
-                  </Donut>
-                  <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-1.5 p-0">
-                    {overview.channelSplit.map((c, i) => {
-                      const fill = CHANNEL_FILLS[i % CHANNEL_FILLS.length];
-                      return (
-                        <li key={c.channel} className="flex items-center justify-between gap-2 text-[12px]">
-                          <span className="flex min-w-0 items-center gap-2 text-[var(--text-2)]">
-                            <span className="h-2 w-2 shrink-0 rounded-[2px]" style={{ background: fill }} aria-hidden="true" />
-                            <span className="truncate">{channelLabel(c.channel)}</span>
-                          </span>
-                          <span className="tabular shrink-0 text-[var(--text-1)]">
-                            {c.count} · {Math.round(c.share * 100)}%
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              )}
-            </div>
           </Card>
         </Reveal>
-      </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Reveal className="lg:col-span-12">
+        <Reveal className="lg:col-span-7">
           <Card className="h-full p-[18px] md:p-6">
             <CardTitle to="/app/activity" action="Open ledger">
               Recent activity

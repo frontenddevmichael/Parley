@@ -6,5 +6,5 @@ export function channelLabel(channel: string): string {
   return channel;
 }
 
-/** Chart fills for channels, in rank order; "hatch" renders the diagonal pattern. */
-export const CHANNEL_FILLS = ["var(--ink)", "var(--info)", "hatch", "var(--text-3)"];
+/** Chart fills for channels, in rank order. */
+export const CHANNEL_FILLS = ["#6366f1", "#22c55e", "#ec4899", "#f59e0b"];

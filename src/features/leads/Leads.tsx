@@ -1,11 +1,15 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAction, useQuery } from "convex/react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { api } from "../../../convex/_generated/api";
 import { Button } from "@/components/ui/Button";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Avatar } from "@/components/ui/Avatar";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Check, ChevronRight, Mail, Phone, Users, X } from "@/components/icons";
 import { formatRelative } from "@/lib/format";
 
 type LeadRow = {
@@ -19,16 +23,80 @@ type LeadRow = {
   note?: string;
   firstMessage: string;
   conversationStatus: string;
+  channel?: string;
   createdAt: number;
   syncedToSheetAt?: number;
 };
 
-function statusChip(status: string) {
-  if (status === "handoff") return <Chip tone="warn">Needs you</Chip>;
-  if (status === "owner") return <Chip tone="accent">You</Chip>;
-  if (status === "resolved") return <Chip>Resolved</Chip>;
-  return <Chip tone="accent">Open</Chip>;
+const STATUS_LABEL: Record<string, string> = {
+  open: "Open",
+  handoff: "Needs you",
+  owner: "With you",
+  resolved: "Resolved",
+};
+
+const CHANNEL_LABEL: Record<string, string> = {
+  widget: "Website widget",
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+  sandbox: "Sandbox",
+};
+
+function formatDateTime(timestampMs: number): string {
+  return new Date(timestampMs).toLocaleString("en-NG", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
+
+function Dot() {
+  return <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />;
+}
+
+function statusChip(status: string) {
+  if (status === "handoff")
+    return (
+      <Chip tone="warn">
+        <Dot />
+        Needs you
+      </Chip>
+    );
+  if (status === "owner")
+    return (
+      <Chip tone="accent">
+        <Dot />
+        With you
+      </Chip>
+    );
+  if (status === "resolved")
+    return (
+      <Chip>
+        <Dot />
+        Resolved
+      </Chip>
+    );
+  return (
+    <Chip tone="success">
+      <Dot />
+      Open
+    </Chip>
+  );
+}
+
+function Field({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="min-w-0 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] px-3 py-2.5">
+      <p className="text-[11px] leading-4 text-[var(--text-3)]">{label}</p>
+      <div className="mt-0.5 truncate text-[13px] font-medium leading-5 text-[var(--text-1)]">{value}</div>
+    </div>
+  );
+}
+
+const ICON_BUTTON =
+  "flex h-8 w-8 cursor-pointer items-center justify-center rounded-[var(--r-sm)] border-0 bg-transparent text-[var(--text-2)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)]";
 
 export function Leads() {
   const navigate = useNavigate();
@@ -41,6 +109,9 @@ export function Leads() {
   const syncToSheet = useAction(api.leads.syncToSheet);
   const [search, setSearch] = useState("");
   const [botFilter, setBotFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   const leads = useQuery(
     api.leads.list,
     workspaceId
@@ -63,6 +134,27 @@ export function Leads() {
 
   const canEdit = settings.role !== "viewer";
   const rows = leads.items as LeadRow[];
+  const filtered = statusFilter
+    ? rows.filter((row) => row.conversationStatus === statusFilter)
+    : rows;
+  const selected = selectedId ? rows.find((row) => row._id === selectedId) ?? null : null;
+  const hasFilters = Boolean(search.trim() || botFilter || statusFilter);
+
+  const clearFilters = () => {
+    setSearch("");
+    setBotFilter("");
+    setStatusFilter("");
+  };
+
+  const copy = async (value: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied(null), 1500);
+    } catch {
+      setError("Could not copy. Select the text and copy it manually.");
+    }
+  };
 
   const downloadCsv = async () => {
     if (!workspaceId || busy) return;
@@ -164,13 +256,13 @@ export function Leads() {
 
       {showSheetForm && canEdit && (
         <form
-          className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]"
+          className="flex flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5"
           onSubmit={(e) => {
             e.preventDefault();
             void connectAndSync();
           }}
         >
-          <h2 className="text-[16px] font-semibold">Connect Google Sheets</h2>
+          <h2 className="text-[15px] font-semibold">Connect Google Sheets</h2>
           <p className="text-[13px] leading-5 text-[var(--text-2)]">
             Open your Google Sheet, choose Extensions, then Apps Script. Deploy a web app that accepts POST requests,
             then paste its web app URL here. Parley sends each lead row to that URL.
@@ -213,7 +305,7 @@ export function Leads() {
           placeholder="Search name, phone, email, or message"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="h-9 max-w-xs text-[13px]"
+          className="h-9 w-full max-w-xs text-[13px]"
         />
         <select
           aria-label="Filter leads by bot"
@@ -228,106 +320,233 @@ export function Leads() {
             </option>
           ))}
         </select>
+        <select
+          aria-label="Filter leads by conversation status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="h-9 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2 text-[13px]"
+        >
+          <option value="">All statuses</option>
+          {Object.entries(STATUS_LABEL).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {hasFilters && (
+          <Button size="sm" variant="ghost" onClick={clearFilters}>
+            Clear
+          </Button>
+        )}
       </div>
 
-      <section className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]">
-        {rows.length === 0 ? (
-          <div className="p-6">
-            <p className="text-[14px] leading-6 text-[var(--text-3)]">
-              {search.trim() || botFilter
-                ? "No leads match these filters."
-                : "Leads appear when a customer shares their contact."}
-            </p>
-          </div>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-[15px] font-semibold">All leads</h2>
+          <span className="tabular text-[12px] text-[var(--text-3)]">{filtered.length}</span>
+        </div>
+
+        {filtered.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title={hasFilters ? "No leads match these filters" : "No leads yet"}
+            help={
+              hasFilters
+                ? "Clear the search or filters to see everyone again."
+                : "Leads appear here when a customer shares their contact details in a conversation."
+            }
+            action={
+              hasFilters ? (
+                <Button size="sm" variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
-          <>
-            <ul className="flex flex-col sm:hidden">
-              {rows.map((row) => (
-                <li key={row._id} className="flex flex-col gap-2 p-4">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/app/inbox/${row.conversationId}`)}
-                    className="w-full cursor-pointer border-0 bg-transparent p-0 text-left"
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">{row.name ?? "Customer"}</span>
-                      {statusChip(row.conversationStatus)}
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {filtered.map((row) => (
+              <button
+                key={row._id}
+                type="button"
+                onClick={() => setSelectedId(row._id)}
+                className="group flex cursor-pointer flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 text-left transition-colors hover:bg-[var(--bg-surface-2)]/50"
+              >
+                <div className="flex items-start gap-3">
+                  <Avatar name={row.name ?? row.email ?? row.phone ?? "Lead"} size={36} variant="beam" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-medium leading-5">{row.name ?? "Customer"}</p>
+                    <p className="truncate text-[12px] leading-4 text-[var(--text-3)]">
+                      {row.botName} · {formatRelative(row.createdAt)}
+                    </p>
+                  </div>
+                  {statusChip(row.conversationStatus)}
+                </div>
+
+                <div className="flex flex-col gap-1 text-[13px] text-[var(--text-2)]">
+                  {row.email && (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Mail size={14} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
+                      <span className="truncate">{row.email}</span>
                     </span>
-                    <span className="mt-1 block truncate text-[13px] text-[var(--text-2)]">
-                      {row.phone ?? row.email ?? "No contact"}
+                  )}
+                  {row.phone && (
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Phone size={14} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
+                      <span className="truncate">{row.phone}</span>
                     </span>
-                    <span className="mt-1 block truncate text-[13px] text-[var(--text-3)]">
-                      {row.firstMessage || "No message yet."}
-                    </span>
-                    <span className="mt-1.5 flex items-center gap-2 text-[11px] text-[var(--text-3)]">
-                      <span>{row.botName}</span>
-                      <span>·</span>
-                      <span>{formatRelative(row.createdAt)}</span>
-                      {row.syncedToSheetAt && (
-                        <>
-                          <span>·</span>
-                          <span>Synced</span>
-                        </>
-                      )}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="hidden overflow-x-auto sm:block">
-              <table className="w-full border-collapse text-left text-[14px]">
-                <thead>
-                  <tr className="text-[12px] text-[var(--text-3)]">
-                    <th className="px-4 py-3 font-medium">Name</th>
-                    <th className="px-4 py-3 font-medium">Contact</th>
-                    <th className="px-4 py-3 font-medium">Bot</th>
-                    <th className="px-4 py-3 font-medium">First message</th>
-                    <th className="px-4 py-3 font-medium">Date</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr
-                      key={row._id}
-                      onClick={() => navigate(`/app/inbox/${row.conversationId}`)}
-                      className="cursor-pointer align-top"
-                    >
-                      <td className="px-4 py-3 font-medium">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/app/inbox/${row.conversationId}`);
-                          }}
-                          className="cursor-pointer border-0 bg-transparent p-0 text-left font-medium hover:underline"
-                        >
-                          {row.name ?? "Customer"}
-                        </button>
-                      </td>
-                      <td className="px-4 py-3 text-[13px] text-[var(--text-2)]">
-                        {row.phone ?? row.email ?? "No contact"}
-                        {row.phone && row.email && (
-                          <span className="block text-[12px] text-[var(--text-3)]">{row.email}</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-[13px] text-[var(--text-2)]">{row.botName}</td>
-                      <td className="max-w-[260px] px-4 py-3 text-[13px] text-[var(--text-2)]">
-                        <span className="line-clamp-2">{row.firstMessage || "No message yet."}</span>
-                      </td>
-                      <td className="px-4 py-3 text-[13px] text-[var(--text-3)]">
-                        {formatRelative(row.createdAt)}
-                        {row.syncedToSheetAt && <span className="block text-[11px]">Synced</span>}
-                      </td>
-                      <td className="px-4 py-3">{statusChip(row.conversationStatus)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+                  )}
+                  {!row.email && !row.phone && (
+                    <span className="text-[var(--text-3)]">No contact details</span>
+                  )}
+                </div>
+
+                <p className="line-clamp-2 min-h-[40px] text-[13px] leading-5 text-[var(--text-2)]">
+                  {row.firstMessage || "No message yet."}
+                </p>
+
+                <div className="mt-auto flex items-center justify-between gap-2 text-[11px] text-[var(--text-3)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    {row.syncedToSheetAt ? (
+                      <>
+                        <Check size={12} aria-hidden="true" />
+                        Synced to Sheets
+                      </>
+                    ) : (
+                      "Not synced"
+                    )}
+                  </span>
+                  <ChevronRight
+                    size={14}
+                    className="transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </div>
+              </button>
+            ))}
+          </div>
         )}
       </section>
+
+      <Dialog.Root
+        open={selected !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedId(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+          {selected && (
+            <Dialog.Content
+              aria-describedby={undefined}
+              className="fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-[480px] flex-col overflow-y-auto bg-[var(--bg-surface)] p-5 shadow-[var(--sh-dock)] focus:outline-none"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <Dialog.Title className="text-[17px] font-semibold">Lead preview</Dialog.Title>
+                <div className="flex items-center gap-1">
+                  {selected.email && (
+                    <button
+                      type="button"
+                      onClick={() => void copy(selected.email ?? "", "email")}
+                      aria-label="Copy email"
+                      title="Copy email"
+                      className={ICON_BUTTON}
+                    >
+                      {copied === "email" ? <Check size={16} aria-hidden="true" /> : <Mail size={16} aria-hidden="true" />}
+                    </button>
+                  )}
+                  {selected.phone && (
+                    <button
+                      type="button"
+                      onClick={() => void copy(selected.phone ?? "", "phone")}
+                      aria-label="Copy phone"
+                      title="Copy phone"
+                      className={ICON_BUTTON}
+                    >
+                      {copied === "phone" ? <Check size={16} aria-hidden="true" /> : <Phone size={16} aria-hidden="true" />}
+                    </button>
+                  )}
+                  <Dialog.Close asChild>
+                    <button type="button" aria-label="Close lead preview" className={ICON_BUTTON}>
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </Dialog.Close>
+                </div>
+              </div>
+
+              <div className="mt-6 flex items-center gap-3">
+                <Avatar
+                  name={selected.name ?? selected.email ?? selected.phone ?? "Lead"}
+                  size={52}
+                  variant="beam"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-[20px] font-semibold leading-7 tracking-[-0.01em]">
+                    {selected.name ?? "Customer"}
+                  </p>
+                  <div className="mt-1 flex flex-col gap-0.5 text-[12px] leading-4 text-[var(--text-2)]">
+                    {selected.email && (
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Mail size={12} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
+                        <span className="truncate">{selected.email}</span>
+                      </span>
+                    )}
+                    {selected.phone && (
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <Phone size={12} className="shrink-0 text-[var(--text-3)]" aria-hidden="true" />
+                        <span className="truncate">{selected.phone}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <Field label="Bot" value={selected.botName} />
+                <Field
+                  label="Channel"
+                  value={selected.channel ? CHANNEL_LABEL[selected.channel] ?? selected.channel : "Unknown"}
+                />
+                <Field label="Captured" value={formatDateTime(selected.createdAt)} />
+                <Field label="Conversation" value={statusChip(selected.conversationStatus)} />
+                <div className="col-span-2">
+                  <Field
+                    label="Google Sheets"
+                    value={
+                      selected.syncedToSheetAt
+                        ? `Synced ${formatRelative(selected.syncedToSheetAt)}`
+                        : "Not synced"
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="mt-6">
+                <h3 className="text-[13px] font-semibold">First message</h3>
+                <p className="mt-2 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] px-3.5 py-3 text-[13px] leading-5 text-[var(--text-2)]">
+                  {selected.firstMessage || "No message yet."}
+                </p>
+              </div>
+
+              {selected.note && (
+                <div className="mt-6">
+                  <h3 className="text-[13px] font-semibold">Note</h3>
+                  <div className="mt-2 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] px-3.5 py-3">
+                    <p className="text-[11px] leading-4 text-[var(--text-3)]">Captured by {selected.botName}</p>
+                    <p className="mt-1 text-[13px] leading-5 text-[var(--text-2)]">{selected.note}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="mt-auto pt-6">
+                <Button className="w-full" onClick={() => navigate(`/app/inbox/${selected.conversationId}`)}>
+                  Open conversation
+                </Button>
+              </div>
+            </Dialog.Content>
+          )}
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

@@ -1,16 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
 import { INTENT_LABELS, LANGUAGE_LABELS, PERSONA_LABELS } from "../../../convex/lib/audience";
+import { BotPageHeader } from "@/components/BotPageHeader";
 import { Button } from "@/components/ui/Button";
 import { Loader } from "@/components/ui/Loader";
-import { Chip } from "@/components/ui/Chip";
-import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
-import { BlurFade } from "@/components/motion/Reveal";
-import { ArrowLeft, Send, RotateCcw } from "@/components/icons";
+import { Send, RotateCcw } from "@/components/icons";
+import { lineField, textAction } from "@/features/builder/controls";
 
 const PERSONAS = ["price-sensitive", "ready to buy", "support", "browsing"];
 const LANGUAGES = [
@@ -19,6 +18,18 @@ const LANGUAGES = [
   { code: "yo", label: "Yoruba" },
   { code: "ha", label: "Hausa" },
   { code: "ig", label: "Igbo" },
+];
+const FACT_CATEGORIES = [
+  "pricing",
+  "products",
+  "delivery",
+  "payments",
+  "returns",
+  "hours",
+  "location",
+  "contact",
+  "policies",
+  "other",
 ];
 
 export function Sandbox() {
@@ -76,316 +87,382 @@ export function Sandbox() {
 
   if (thread === undefined || bot === undefined) {
     return (
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <Skeleton className="h-96 w-full" />
         <Skeleton className="h-64 w-full" />
       </div>
     );
   }
 
+  const accent = /^#[0-9a-fA-F]{6}$/.test(bot.bot.widget.accent) ? bot.bot.widget.accent : "#0E8F63";
+
   return (
-    <BlurFade className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            to={`/app/bots/${botId}/knowledge`}
-            aria-label="Back to knowledge"
-            className="flex h-9 w-9 items-center justify-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] text-[var(--text-2)]"
+    <div className="flex flex-col gap-8">
+      <BotPageHeader
+        botId={botId}
+        botName={bot.bot.name}
+        title="Sandbox"
+        actions={
+          <button
+            type="button"
+            disabled={!canEdit || busy}
+            onClick={() => void reset({ botId: botId as never })}
+            className={textAction}
           >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
-          <div>
-            <p className="text-[13px] text-[var(--text-3)]">{bot.bot.name}</p>
-            <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Sandbox</h1>
-          </div>
-        </div>
-        <Button size="sm" variant="secondary" disabled={!canEdit || busy} onClick={() => void reset({ botId: botId as never })}>
-          <RotateCcw size={14} aria-hidden="true" /> Reset
-        </Button>
-      </div>
+            <RotateCcw size={14} aria-hidden="true" /> Reset
+          </button>
+        }
+      />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px]">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-2">
-            <select
-              aria-label="Persona"
-              value={persona}
-              onChange={(e) => setPersona(e.target.value)}
-              className="h-9 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-3 text-[13px]"
-            >
-              {PERSONAS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Language"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="h-9 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-3 text-[13px]"
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-            <span className="flex h-9 items-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-3 text-[13px] text-[var(--text-2)]">
-              Channel: Widget
-            </span>
-          </div>
-
-          <div className="flex min-h-[420px] flex-col gap-3 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
-            {messages.length === 0 && (
-              <p className="m-auto max-w-sm text-center text-[14px] text-[var(--text-3)]">
-                Play customer here. Ask what a real shopper would ask, and check the answer and its sources.
-              </p>
-            )}
-            <div className="flex flex-1 flex-col gap-3" aria-live="polite">
-              {messages.map((message) => (
-                <div key={message._id} className={cn("flex flex-col gap-1.5", message.role === "customer" ? "items-start" : "items-start")}>
-                  {message.role === "customer" ? (
-                    <div className="max-w-[85%] rounded-[var(--r-md)] bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[14px] leading-6">
-                      {message.content}
-                    </div>
-                  ) : (
-                    <div className="max-w-[90%]">
-                      <div className="rounded-[var(--r-md)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-[14px] leading-6 shadow-[var(--sh-1)]">
-                        {message.content}
-                        {message.streaming && !message.content && (
-                          <Loader variant="talk" size={16} label="Parley is typing" />
-                        )}
-                        {message.streaming && message.content && (
-                          <span className="ml-0.5 inline-block h-4 w-1 animate-pulse bg-[var(--accent)] align-middle" aria-hidden="true" />
-                        )}
-                      </div>
-                      {message.facts.length > 0 && (
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {message.facts.map((fact) => (
-                            <Link key={fact._id} to={`/app/bots/${botId}/knowledge/f/${fact._id}`}>
-                              <Chip tone="accent">Source</Chip>
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {!canEdit ? (
-              <p className="text-[13px] text-[var(--text-3)]">Viewers can read only. Ask an editor to test answers.</p>
-            ) : (
-              <form
-                className="flex items-end gap-2 pt-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void send();
-                }}
+      <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
+        <div className="flex min-w-0 flex-col gap-5">
+          <div className="-mx-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="flex items-center gap-1.5 text-[12px] text-[var(--text-3)]">
+              Persona
+              <select
+                aria-label="Persona"
+                value={persona}
+                onChange={(e) => setPersona(e.target.value)}
+                className="h-8 cursor-pointer rounded-none border-0 border-b border-[var(--line)] bg-transparent pr-1 text-[13px] text-[var(--text-1)] focus:border-[var(--ink)] focus:outline-none"
               >
-                <label htmlFor="sandbox-question" className="sr-only">
-                  Customer question
-                </label>
-                <textarea
-                  id="sandbox-question"
-                  rows={1}
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      void send();
-                    }
+                {PERSONAS.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 text-[12px] text-[var(--text-3)]">
+              Language
+              <select
+                aria-label="Language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="h-8 cursor-pointer rounded-none border-0 border-b border-[var(--line)] bg-transparent pr-1 text-[13px] text-[var(--text-1)] focus:border-[var(--ink)] focus:outline-none"
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="text-[12px] text-[var(--text-3)]">Channel: Widget</span>
+          </div>
+
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-4 top-2 rounded-full blur-3xl"
+              style={{
+                background: `radial-gradient(58% 52% at 62% 36%, color-mix(in srgb, ${accent} 45%, transparent), transparent 72%)`,
+              }}
+            />
+            <div className="relative flex min-h-[440px] flex-col overflow-hidden rounded-[26px] bg-[var(--bg-surface)] shadow-[var(--sh-stage)] ring-1 ring-[var(--line)]">
+              <div className="flex flex-1 flex-col gap-2.5 px-4 py-5 md:px-5" aria-live="polite">
+                {messages.length === 0 && (
+                  <p className="m-auto max-w-[260px] text-center text-[13px] leading-5 text-[var(--text-3)]">
+                    Play customer here. Ask what a real shopper would ask, and check the answer and
+                    its sources.
+                  </p>
+                )}
+                {messages.map((message) => (
+                  <div
+                    key={message._id}
+                    className={cn(
+                      "flex flex-col gap-1",
+                      message.role === "customer" ? "items-end" : "items-start",
+                    )}
+                  >
+                    {message.role === "customer" ? (
+                      <p className="max-w-[86%] rounded-[18px] rounded-br-[6px] bg-[var(--ink)] px-3.5 py-2.5 text-[14px] leading-6 text-[var(--ink-text)]">
+                        {message.content}
+                      </p>
+                    ) : (
+                      <>
+                        <div className="max-w-[92%] rounded-[18px] rounded-bl-[6px] bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[14px] leading-6 text-[var(--text-1)]">
+                          {message.content}
+                          {message.streaming && !message.content && (
+                            <Loader variant="talk" size={16} label="Parley is typing" />
+                          )}
+                          {message.streaming && message.content && (
+                            <span
+                              className="ml-0.5 inline-block h-4 w-1 animate-pulse bg-[var(--accent)] align-middle"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </div>
+                        {message.facts.length > 0 && (
+                          <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            {message.facts.map((fact) => (
+                              <Link
+                                key={fact._id}
+                                to={`/app/bots/${botId}/knowledge/f/${fact._id}`}
+                                title={fact.statement}
+                                className="text-[11px] text-[var(--text-3)] underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--text-1)]"
+                              >
+                                Source
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {!canEdit ? (
+                <p className="border-t border-[var(--line)] px-4 py-4 text-[13px] text-[var(--text-3)] md:px-5">
+                  Viewers can read only. Ask an editor to test answers.
+                </p>
+              ) : (
+                <form
+                  className="flex items-end gap-2 p-2.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void send();
                   }}
-                  placeholder="How much is delivery to Ikeja?"
-                  className="min-h-[44px] flex-1 resize-none rounded-[var(--r-md)] border-0 bg-[var(--bg-surface-2)] px-3.5 py-2.5 text-[14px] text-[var(--text-1)] placeholder:text-[var(--text-3)] focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
-                  disabled={busy}
-                />
-                <Button type="submit" aria-label={busy ? "Parley is answering" : "Send question"} disabled={busy || !question.trim()}>
-                  {busy ? <Loader variant="talk" size={16} label="Parley is answering" /> : <Send size={16} aria-hidden="true" />}
-                </Button>
-              </form>
-            )}
-            {error && (
-              <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">
-                {error}
-              </p>
-            )}
+                >
+                  <label htmlFor="sandbox-question" className="sr-only">
+                    Customer question
+                  </label>
+                  <textarea
+                    id="sandbox-question"
+                    rows={1}
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void send();
+                      }
+                    }}
+                    placeholder="How much is delivery to Ikeja?"
+                    className="min-h-[44px] min-w-0 flex-1 resize-none rounded-[22px] border-0 bg-[var(--bg-surface-2)] px-4 py-2.5 text-[14px] leading-6 text-[var(--text-1)] placeholder:text-[var(--text-3)] focus:bg-[var(--bg-surface-2)] focus:shadow-[var(--sh-focus)] focus:outline-none"
+                    disabled={busy}
+                  />
+                  <button
+                    type="submit"
+                    aria-label={busy ? "Parley is answering" : "Send question"}
+                    disabled={busy || !question.trim()}
+                    className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-[var(--ink)] text-[var(--ink-text)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {busy ? (
+                      <Loader variant="talk" size={16} label="Parley is answering" />
+                    ) : (
+                      <Send size={16} aria-hidden="true" />
+                    )}
+                  </button>
+                </form>
+              )}
+              {error && (
+                <p role="alert" className="px-4 pb-3 text-[13px] font-medium text-[var(--danger)] md:px-5">
+                  {error}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" disabled={!canEdit || !lastCustomer} onClick={() => setSaveCaseOpen((v) => !v)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!canEdit || !lastCustomer}
+              onClick={() => setSaveCaseOpen((v) => !v)}
+            >
               Save as test case
             </Button>
-            <Button size="sm" variant="secondary" disabled={!canEdit || !lastBot} onClick={() => setWrongOpen((v) => !v)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!canEdit || !lastBot}
+              onClick={() => setWrongOpen((v) => !v)}
+            >
               Wrong?
             </Button>
           </div>
 
           {wrongOpen && lastBot && (
-            <div className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
-              <h2 className="text-[15px] font-semibold">Fix this answer</h2>
-              <div className="mt-3 flex flex-col gap-4">
-                <div>
-                  <p className="text-[13px] font-medium text-[var(--text-2)]">Add a missing fact</p>
-                  <div className="mt-1.5 flex flex-wrap gap-2">
-                    <Input
-                      aria-label="Missing fact"
-                      className="min-w-[220px] flex-1"
-                      placeholder="Delivery to Ikeja costs ₦3,000"
-                      value={newFact}
-                      onChange={(e) => setNewFact(e.target.value)}
-                    />
-                    <select
-                      aria-label="Fact category"
-                      value={newFactCategory}
-                      onChange={(e) => setNewFactCategory(e.target.value)}
-                      className="h-11 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-3 text-[14px]"
-                    >
-                      {["pricing", "products", "delivery", "payments", "returns", "hours", "location", "contact", "policies", "other"].map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                    <Button
-                      size="md"
-                      disabled={!newFact.trim()}
-                      onClick={async () => {
-                        await createManual({ botId: botId as never, statement: newFact, category: newFactCategory as never });
-                        setNewFact("");
-                      }}
-                    >
-                      Add fact
-                    </Button>
-                  </div>
+            <div className="flex flex-col gap-5 border-t border-[var(--line)] pt-5">
+              <h2 className="text-[16px] font-medium">Fix this answer</h2>
+              <div>
+                <p className="text-[12px] font-medium text-[var(--text-2)]">Add a missing fact</p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <input
+                    aria-label="Missing fact"
+                    className={cn(lineField, "h-10 min-w-[200px] flex-1 text-[15px]")}
+                    placeholder="Delivery to Ikeja costs ₦3,000"
+                    value={newFact}
+                    onChange={(e) => setNewFact(e.target.value)}
+                  />
+                  <select
+                    aria-label="Fact category"
+                    value={newFactCategory}
+                    onChange={(e) => setNewFactCategory(e.target.value)}
+                    className="h-10 cursor-pointer rounded-none border-0 border-b border-[var(--line)] bg-transparent pr-1 text-[13px] text-[var(--text-1)] focus:border-[var(--ink)] focus:outline-none"
+                  >
+                    {FACT_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!newFact.trim()}
+                    className={textAction}
+                    onClick={async () => {
+                      await createManual({
+                        botId: botId as never,
+                        statement: newFact,
+                        category: newFactCategory as never,
+                      });
+                      setNewFact("");
+                    }}
+                  >
+                    Add fact
+                  </button>
                 </div>
-                <div>
-                  <p className="text-[13px] font-medium text-[var(--text-2)]">This should not be answered</p>
-                  <p className="text-[12px] text-[var(--text-3)]">Adds a phrase that always hands the chat to you.</p>
-                  <div className="mt-1.5 flex gap-2">
-                    <Input aria-label="Escalate phrase" value={rulePhrase} onChange={(e) => setRulePhrase(e.target.value)} />
-                    <Button
-                      size="md"
-                      variant="secondary"
-                      disabled={!rulePhrase.trim()}
-                      onClick={async () => {
-                        const rules = bot.bot.rules.escalateOn;
-                        const next = Array.from(new Set([...rules, rulePhrase.trim().toLowerCase()]));
-                        await updateRules({ botId: botId as never, escalateOn: next });
-                        setRulePhrase("");
-                      }}
-                    >
-                      Add rule
-                    </Button>
-                  </div>
+              </div>
+              <div>
+                <p className="text-[12px] font-medium text-[var(--text-2)]">This should not be answered</p>
+                <p className="mt-1 text-[12px] text-[var(--text-3)]">
+                  Adds a phrase that always hands the chat to you.
+                </p>
+                <div className="mt-2 flex items-center gap-3">
+                  <input
+                    aria-label="Escalate phrase"
+                    value={rulePhrase}
+                    onChange={(e) => setRulePhrase(e.target.value)}
+                    className={cn(lineField, "h-10 min-w-0 flex-1 text-[15px]")}
+                  />
+                  <button
+                    type="button"
+                    disabled={!rulePhrase.trim()}
+                    className={textAction}
+                    onClick={async () => {
+                      const rules = bot.bot.rules.escalateOn;
+                      const next = Array.from(new Set([...rules, rulePhrase.trim().toLowerCase()]));
+                      await updateRules({ botId: botId as never, escalateOn: next });
+                      setRulePhrase("");
+                    }}
+                  >
+                    Add rule
+                  </button>
                 </div>
               </div>
             </div>
           )}
 
           {saveCaseOpen && (
-            <div className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
-              <h2 className="text-[15px] font-semibold">Save test case</h2>
-              <div className="mt-3 flex flex-col gap-2.5">
-                <Input aria-label="Test question" value={caseQuestion} onChange={(e) => setCaseQuestion(e.target.value)} placeholder="Question" />
-                <Input aria-label="Answer must contain" value={caseContains} onChange={(e) => setCaseContains(e.target.value)} placeholder="Answer must contain (optional)" />
-                <label className="flex items-center gap-2 text-[13px]">
-                  <input type="checkbox" checked={caseEscalate} onChange={(e) => setCaseEscalate(e.target.checked)} />
-                  Expect handoff
-                </label>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    disabled={!caseQuestion.trim()}
-                    onClick={async () => {
-                      await saveCase({
-                        botId: botId as never,
-                        question: caseQuestion,
-                        expectContains: caseContains.trim() ? [caseContains.trim()] : [],
-                        expectEscalation: caseEscalate,
-                      });
-                      setSaveCaseOpen(false);
-                      setCaseContains("");
-                      setCaseEscalate(false);
-                    }}
-                  >
-                    Save case
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setSaveCaseOpen(false)}>
-                    Cancel
-                  </Button>
-                </div>
+            <div className="flex flex-col gap-4 border-t border-[var(--line)] pt-5">
+              <h2 className="text-[16px] font-medium">Save test case</h2>
+              <input
+                aria-label="Test question"
+                value={caseQuestion}
+                onChange={(e) => setCaseQuestion(e.target.value)}
+                placeholder="Question"
+                className={cn(lineField, "h-10 text-[15px]")}
+              />
+              <input
+                aria-label="Answer must contain"
+                value={caseContains}
+                onChange={(e) => setCaseContains(e.target.value)}
+                placeholder="Answer must contain (optional)"
+                className={cn(lineField, "h-10 text-[15px]")}
+              />
+              <label className="flex items-center gap-2.5 text-[13px] text-[var(--text-2)]">
+                <input
+                  type="checkbox"
+                  checked={caseEscalate}
+                  onChange={(e) => setCaseEscalate(e.target.checked)}
+                  style={{ accentColor: "var(--ink)" }}
+                  className="h-4 w-4"
+                />
+                Expect handoff
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  disabled={!caseQuestion.trim()}
+                  onClick={async () => {
+                    await saveCase({
+                      botId: botId as never,
+                      question: caseQuestion,
+                      expectContains: caseContains.trim() ? [caseContains.trim()] : [],
+                      expectEscalation: caseEscalate,
+                    });
+                    setSaveCaseOpen(false);
+                    setCaseContains("");
+                    setCaseEscalate(false);
+                  }}
+                >
+                  Save case
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setSaveCaseOpen(false)}>
+                  Cancel
+                </Button>
               </div>
             </div>
           )}
         </div>
 
-        <aside className="flex flex-col gap-4">
-          <div className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
-            <h2 className="text-[15px] font-semibold">Why this answer</h2>
+        <aside className="flex min-w-0 flex-col gap-8 lg:sticky lg:top-24 lg:self-start">
+          <section>
+            <h2 className="text-[12px] font-medium text-[var(--text-2)]">Why this answer</h2>
             {lastBot?.meta ? (
-              <dl className="mt-3 flex flex-col gap-2 text-[13px]">
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-2)]">Decision</dt>
-                  <dd className="font-medium capitalize">{lastBot.meta.decision ?? "—"}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-2)]">Top match score</dt>
-                  <dd className="tabular font-medium">{lastBot.meta.topScore?.toFixed(2) ?? "—"}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-2)]">Latency</dt>
-                  <dd className="tabular font-medium">{lastBot.meta.latencyMs ? `${(lastBot.meta.latencyMs / 1000).toFixed(1)}s` : "—"}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt className="text-[var(--text-2)]">Tokens</dt>
-                  <dd className="tabular font-medium">
-                    {(lastBot.meta.inputTokens ?? 0) + (lastBot.meta.outputTokens ?? 0)}
-                  </dd>
-                </div>
+              <dl className="m-0 mt-1 flex flex-col divide-y divide-[var(--line)] text-[13px]">
+                <MetaRow label="Decision" value={<span className="capitalize">{lastBot.meta.decision ?? "—"}</span>} />
+                <MetaRow label="Top match score" value={lastBot.meta.topScore?.toFixed(2) ?? "—"} tabular />
+                <MetaRow
+                  label="Latency"
+                  value={lastBot.meta.latencyMs ? `${(lastBot.meta.latencyMs / 1000).toFixed(1)}s` : "—"}
+                  tabular
+                />
+                <MetaRow
+                  label="Tokens"
+                  value={(lastBot.meta.inputTokens ?? 0) + (lastBot.meta.outputTokens ?? 0)}
+                  tabular
+                />
                 {(lastBot.meta.persona ?? thread.conversation?.persona) && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-[var(--text-2)]">Persona</dt>
-                    <dd className="font-medium">
-                      {(() => {
-                        const raw = lastBot.meta.persona ?? thread.conversation?.persona ?? "";
-                        return raw === "unknown" ? "Not known yet" : (PERSONA_LABELS[raw] ?? raw);
-                      })()}
-                    </dd>
-                  </div>
+                  <MetaRow
+                    label="Persona"
+                    value={(() => {
+                      const raw = lastBot.meta.persona ?? thread.conversation?.persona ?? "";
+                      return raw === "unknown" ? "Not known yet" : (PERSONA_LABELS[raw] ?? raw);
+                    })()}
+                  />
                 )}
                 {lastBot.meta.intent && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-[var(--text-2)]">Intent</dt>
-                    <dd className="font-medium">{INTENT_LABELS[lastBot.meta.intent] ?? lastBot.meta.intent}</dd>
-                  </div>
+                  <MetaRow label="Intent" value={INTENT_LABELS[lastBot.meta.intent] ?? lastBot.meta.intent} />
                 )}
                 {(lastBot.meta.language ?? thread.conversation?.language) && (
-                  <div className="flex justify-between gap-3">
-                    <dt className="text-[var(--text-2)]">Language</dt>
-                    <dd className="font-medium">
-                      {LANGUAGE_LABELS[lastBot.meta.language ?? thread.conversation?.language ?? ""] ??
-                        lastBot.meta.language ??
-                        thread.conversation?.language}
-                    </dd>
-                  </div>
+                  <MetaRow
+                    label="Language"
+                    value={
+                      LANGUAGE_LABELS[lastBot.meta.language ?? thread.conversation?.language ?? ""] ??
+                      lastBot.meta.language ??
+                      thread.conversation?.language ??
+                      "—"
+                    }
+                  />
                 )}
               </dl>
             ) : (
-              <p className="mt-2 text-[13px] text-[var(--text-3)]">Ask a question to see how Parley decided.</p>
+              <p className="mt-2 text-[13px] leading-5 text-[var(--text-3)]">
+                Ask a question to see how Parley decided.
+              </p>
             )}
             {lastBot && lastBot.facts.length > 0 && (
               <div className="mt-4">
-                <p className="text-[12px] font-medium text-[var(--text-3)]">Facts used</p>
-                <div className="mt-2 flex flex-col gap-2">
+                <p className="text-[12px] text-[var(--text-3)]">Facts used</p>
+                <div className="mt-1.5 flex flex-col divide-y divide-[var(--line)]">
                   {lastBot.facts.map((fact) => (
                     <Link
                       key={fact._id}
                       to={`/app/bots/${botId}/knowledge/f/${fact._id}`}
-                      className="rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-2.5 py-2 text-[13px] leading-5 hover:underline"
+                      className="py-2 text-[13px] leading-5 text-[var(--text-1)] no-underline transition-colors hover:text-[var(--text-2)]"
                     >
                       {fact.statement}
                     </Link>
@@ -393,14 +470,13 @@ export function Sandbox() {
                 </div>
               </div>
             )}
-          </div>
+          </section>
 
-          <div className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold">Test cases</h2>
-              <Button
-                size="sm"
-                variant="secondary"
+          <section className="border-t border-[var(--line)] pt-6">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[12px] font-medium text-[var(--text-2)]">Test cases</h2>
+              <button
+                type="button"
                 disabled={!canEdit || !cases || cases.length === 0 || running}
                 onClick={async () => {
                   setRunning(true);
@@ -410,32 +486,47 @@ export function Sandbox() {
                     setRunning(false);
                   }
                 }}
+                className={textAction}
               >
                 {running ? "Running…" : "Run all"}
-              </Button>
+              </button>
             </div>
             {!cases || cases.length === 0 ? (
-              <p className="mt-2 text-[13px] text-[var(--text-3)]">Save a question after a chat to keep it as a regression check.</p>
+              <p className="mt-2 text-[13px] leading-5 text-[var(--text-3)]">
+                Save a question after a chat to keep it as a regression check.
+              </p>
             ) : (
-              <ul className="mt-3 flex flex-col gap-2">
+              <ul className="m-0 mt-1 flex list-none flex-col divide-y divide-[var(--line)] p-0">
                 {cases.map((item) => (
-                  <li key={item._id} className="rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] p-2.5 text-[13px]">
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="font-medium">{item.question}</span>
+                  <li key={item._id} className="flex flex-col gap-1.5 py-3 text-[13px]">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="min-w-0 flex-1 text-[var(--text-1)]">{item.question}</span>
                       {item.lastResult ? (
-                        <Chip tone={item.lastResult.passed ? "accent" : "danger"}>
+                        <span
+                          className={cn(
+                            "inline-flex shrink-0 items-center gap-1.5 text-[12px]",
+                            item.lastResult.passed ? "text-[var(--ok)]" : "text-[var(--danger)]",
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "h-1.5 w-1.5 rounded-full",
+                              item.lastResult.passed ? "bg-[var(--ok)]" : "bg-[var(--danger)]",
+                            )}
+                          />
                           {item.lastResult.passed ? "Pass" : "Fail"}
-                        </Chip>
+                        </span>
                       ) : null}
                     </div>
                     {item.lastResult && !item.lastResult.passed && (
-                      <p className="mt-1 text-[12px] text-[var(--text-2)]">{item.lastResult.answer}</p>
+                      <p className="text-[12px] leading-5 text-[var(--text-2)]">{item.lastResult.answer}</p>
                     )}
                     {canEdit && (
                       <button
                         type="button"
                         onClick={() => void deleteCase({ caseId: item._id })}
-                        className="mt-1 cursor-pointer border-0 bg-transparent p-0 text-[12px] text-[var(--text-3)] underline"
+                        className="w-fit cursor-pointer border-0 bg-transparent px-0 text-[12px] text-[var(--text-3)] underline decoration-[var(--line)] underline-offset-2 transition-colors hover:text-[var(--text-1)]"
                       >
                         Remove
                       </button>
@@ -444,9 +535,26 @@ export function Sandbox() {
                 ))}
               </ul>
             )}
-          </div>
+          </section>
         </aside>
       </div>
-    </BlurFade>
+    </div>
+  );
+}
+
+function MetaRow({
+  label,
+  value,
+  tabular = false,
+}: {
+  label: string;
+  value: ReactNode;
+  tabular?: boolean;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2.5">
+      <dt className="text-[var(--text-2)]">{label}</dt>
+      <dd className={cn("m-0 text-right text-[var(--text-1)]", tabular && "tabular")}>{value}</dd>
+    </div>
   );
 }

@@ -2,12 +2,12 @@ import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import { BotPageHeader } from "@/components/BotPageHeader";
 import { Button } from "@/components/ui/Button";
-import { Chip } from "@/components/ui/Chip";
-import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatNaira } from "@/lib/format";
-import { ArrowLeft, Check, Package, Plus, Trash2, Upload, X } from "@/components/icons";
+import { Check, Package, Plus, Trash2, Upload, X } from "@/components/icons";
+import { lineField, textAction } from "@/features/builder/controls";
 
 type ProductRow = {
   _id: string;
@@ -40,6 +40,9 @@ function priceToKobo(value: string): number | null {
   if (!Number.isFinite(naira)) return null;
   return Math.round(naira * 100);
 }
+
+const quietButton =
+  "inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-2 text-[13px] text-[var(--text-2)] transition-colors hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-1)] disabled:cursor-not-allowed disabled:opacity-40";
 
 export function Catalog() {
   const { botId } = useParams();
@@ -153,29 +156,80 @@ export function Catalog() {
     }
   };
 
-  return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            to={`/app/bots/${botId}/knowledge`}
-            aria-label="Back to knowledge"
-            className="flex h-9 w-9 items-center justify-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] text-[var(--text-2)]"
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
-          <div>
-            <p className="text-[13px] text-[var(--text-3)]">{botName}</p>
-            <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Catalog</h1>
-          </div>
-        </div>
-        {canEdit && !draft && products.length > 0 && (
-          <Button size="sm" onClick={() => { setError(null); setDraft({ ...EMPTY_DRAFT }); }}>
-            <Plus size={16} aria-hidden="true" />
-            Add product
-          </Button>
-        )}
+  const productThumb = (product: ProductRow, size: string) =>
+    product.imageUrl ? (
+      <img src={product.imageUrl} alt="" className={`${size} shrink-0 rounded-[10px] object-cover`} />
+    ) : (
+      <span
+        aria-hidden="true"
+        className={`${size} flex shrink-0 items-center justify-center rounded-[10px] bg-[var(--bg-surface-2)] text-[11px] font-medium text-[var(--text-3)]`}
+      >
+        {product.name.slice(0, 2).toUpperCase()}
+      </span>
+    );
+
+  const factLink = (product: ProductRow, className = "") =>
+    product.factId ? (
+      <Link
+        to={`/app/bots/${botId}/knowledge/f/${product.factId}`}
+        className={`inline-flex items-center gap-1 text-[12px] text-[var(--text-2)] underline decoration-[var(--line)] underline-offset-2 transition-colors hover:text-[var(--text-1)] ${className}`}
+      >
+        <Check size={13} aria-hidden="true" />
+        Confirmed fact
+      </Link>
+    ) : (
+      <span className={`text-[12px] text-[var(--text-3)] ${className}`}>No fact yet</span>
+    );
+
+  const availability = (product: ProductRow) => (
+    <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-2)]">
+      <span
+        aria-hidden="true"
+        className={`h-1.5 w-1.5 rounded-full ${product.available ? "bg-[var(--ok)]" : "bg-[var(--text-3)]"}`}
+      />
+      {product.available ? "Available" : "Unavailable"}
+    </span>
+  );
+
+  const rowActions = (product: ProductRow) =>
+    canEdit ? (
+      <div className="flex items-center justify-end gap-1">
+        <button type="button" disabled={busy} onClick={() => startEdit(product)} className={textAction}>
+          Edit
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={`Remove ${product.name}`}
+          onClick={() => void deleteProduct(product)}
+          className={quietButton}
+        >
+          <Trash2 size={15} aria-hidden="true" />
+        </button>
       </div>
+    ) : null;
+
+  return (
+    <div className="flex flex-col gap-8">
+      <BotPageHeader
+        botId={botId}
+        botName={botName}
+        title="Catalog"
+        actions={
+          canEdit && !draft && products.length > 0 ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setError(null);
+                setDraft({ ...EMPTY_DRAFT });
+              }}
+            >
+              <Plus size={16} aria-hidden="true" />
+              Add product
+            </Button>
+          ) : undefined
+        }
+      />
 
       {error && (
         <p role="alert" className="text-[13px] font-medium text-[var(--danger)]">
@@ -185,73 +239,71 @@ export function Catalog() {
 
       {draft && (
         <form
-          className="flex flex-col gap-4 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]"
+          className="flex flex-col gap-5 border-t border-[var(--line)] pt-6"
           onSubmit={(e) => {
             e.preventDefault();
             void save();
           }}
         >
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[16px] font-semibold">{draft.productId ? "Edit product" : "Add product"}</h2>
+            <h2 className="text-[16px] font-medium">{draft.productId ? "Edit product" : "Add product"}</h2>
             <button
               type="button"
               onClick={() => setDraft(null)}
               aria-label="Close product form"
-              className="cursor-pointer border-0 bg-transparent p-1 text-[var(--text-2)]"
+              className={quietButton}
             >
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--text-2)]">
-              Product name
-              <Input
+          <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
+            <label className="block">
+              <span className="block text-[12px] font-medium text-[var(--text-2)]">Product name</span>
+              <input
                 aria-label="Product name"
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                 placeholder="e.g. Ankara wrap dress"
-                className="h-10 text-[14px]"
+                className={`${lineField} mt-2 h-10 text-[15px]`}
               />
             </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--text-2)]">
-              Price in Naira
-              <Input
+            <label className="block">
+              <span className="block text-[12px] font-medium text-[var(--text-2)]">Price in Naira</span>
+              <input
                 aria-label="Price in Naira"
                 value={draft.price}
                 onChange={(e) => setDraft({ ...draft, price: e.target.value })}
                 placeholder="2500"
                 inputMode="decimal"
-                className="h-10 text-[14px]"
+                className={`tabular ${lineField} mt-2 h-10 text-[15px]`}
               />
             </label>
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--text-2)] sm:col-span-2">
-              Description
+            <label className="block sm:col-span-2">
+              <span className="block text-[12px] font-medium text-[var(--text-2)]">Description</span>
               <textarea
                 aria-label="Product description"
                 rows={3}
                 value={draft.description}
                 onChange={(e) => setDraft({ ...draft, description: e.target.value })}
                 placeholder="Sizes, colours, materials, delivery notes"
-                className="min-h-[80px] resize-y rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 py-2.5 text-[14px] focus:outline-none focus:shadow-[0_0_0_1.5px_var(--accent)]"
+                className={`${lineField} mt-2 resize-y pb-1.5 text-[15px] leading-6`}
               />
             </label>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="flex items-center gap-2 text-[13px] text-[var(--text-2)]">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <label className="flex items-center gap-2.5 text-[13px] text-[var(--text-2)]">
               <input
                 type="checkbox"
                 checked={draft.available}
                 onChange={(e) => setDraft({ ...draft, available: e.target.checked })}
+                style={{ accentColor: "var(--ink)" }}
+                className="h-4 w-4"
               />
               Available to order
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-3">
               {draft.imageUrl ? (
-                <img
-                  src={draft.imageUrl}
-                  alt="Product"
-                  className="h-10 w-10 rounded-[var(--r-xs)] object-cover"
-                />
+                <img src={draft.imageUrl} alt="Product" className="h-10 w-10 rounded-[10px] object-cover" />
               ) : null}
               <input
                 ref={fileRef}
@@ -263,25 +315,23 @@ export function Catalog() {
                   if (file) void uploadImage(file);
                 }}
               />
-              <Button
+              <button
                 type="button"
-                size="sm"
-                variant="secondary"
                 disabled={uploading}
                 onClick={() => fileRef.current?.click()}
+                className={textAction}
               >
                 <Upload size={14} aria-hidden="true" />
                 {uploading ? "Uploading…" : draft.imageStorageId ? "Replace image" : "Add image"}
-              </Button>
+              </button>
               {draft.imageStorageId && (
-                <Button
+                <button
                   type="button"
-                  size="sm"
-                  variant="ghost"
                   onClick={() => setDraft({ ...draft, imageStorageId: null, imageUrl: null })}
+                  className="min-h-[40px] cursor-pointer border-0 bg-transparent px-1 text-[13px] text-[var(--text-2)] transition-colors hover:text-[var(--text-1)]"
                 >
                   Remove image
-                </Button>
+                </button>
               )}
             </div>
           </div>
@@ -296,106 +346,73 @@ export function Catalog() {
         </form>
       )}
 
-      <section className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-1)]">
-        {products.length === 0 ? (
-          <div className="flex flex-col items-start gap-2 p-6">
-            <span className="flex h-10 w-10 items-center justify-center rounded-[var(--r-md)] bg-[var(--bg-surface-2)] text-[var(--text-3)]">
-              <Package size={20} aria-hidden="true" />
-            </span>
-            <h2 className="text-[16px] font-semibold">No products yet</h2>
-            <p className="text-[13px] leading-5 text-[var(--text-3)]">
-              Products become confirmed facts, so Parley can answer price and stock questions.
-            </p>
-            {canEdit && (
-              <Button size="sm" className="mt-2" onClick={() => setDraft({ ...EMPTY_DRAFT })}>
-                <Plus size={16} aria-hidden="true" />
-                Add product
-              </Button>
-            )}
-          </div>
-        ) : (
-          <>
-          <ul className="flex flex-col sm:hidden">
+      {products.length === 0 ? (
+        <div className="flex flex-col items-start gap-3 border-t border-[var(--line)] pt-8">
+          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[var(--text-2)]">
+            <Package size={20} aria-hidden="true" />
+          </span>
+          <h2 className="text-[24px] leading-[30px] font-semibold tracking-[-0.025em]">No products yet</h2>
+          <p className="max-w-md text-[14px] leading-6 text-[var(--text-2)]">
+            Products become confirmed facts, so Parley can answer price and stock questions.
+          </p>
+          {canEdit && (
+            <Button
+              size="sm"
+              className="mt-1"
+              onClick={() => setDraft({ ...EMPTY_DRAFT })}
+            >
+              <Plus size={16} aria-hidden="true" />
+              Add product
+            </Button>
+          )}
+        </div>
+      ) : (
+        <>
+          <ul className="m-0 flex list-none flex-col divide-y divide-[var(--line)] border-t border-[var(--line)] p-0 sm:hidden">
             {products.map((product) => (
-              <li key={product._id} className="flex flex-col gap-3 p-4">
+              <li key={product._id} className="flex flex-col gap-3 py-4">
                 <div className="flex items-center gap-3">
-                  {product.imageUrl ? (
-                    <img src={product.imageUrl} alt="" className="h-10 w-10 shrink-0 rounded-[var(--r-xs)] object-cover" />
-                  ) : (
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--r-xs)] bg-[var(--bg-surface-2)] text-[12px] font-medium text-[var(--text-3)]">
-                      {product.name.slice(0, 2).toUpperCase()}
-                    </span>
-                  )}
+                  {productThumb(product, "h-10 w-10")}
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">{product.name}</p>
+                    <p className="text-[14px] font-medium text-[var(--text-1)]">{product.name}</p>
                     {product.description && (
                       <p className="mt-0.5 text-[12px] leading-5 text-[var(--text-3)]">{product.description}</p>
                     )}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="tabular text-[14px] font-medium">{formatNaira(product.priceKobo)}</span>
-                  <Chip tone={product.available ? "success" : "neutral"}>
-                    {product.available ? "Available" : "Unavailable"}
-                  </Chip>
-                  {product.factId && (
-                    <Link
-                      to={`/app/bots/${botId}/knowledge/f/${product.factId}`}
-                      className="inline-flex items-center gap-1 text-[12px] text-[var(--accent)] underline underline-offset-2"
-                    >
-                      <Check size={13} aria-hidden="true" />
-                      Confirmed fact
-                    </Link>
-                  )}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                  <span className="tabular text-[14px] text-[var(--text-1)]">{formatNaira(product.priceKobo)}</span>
+                  {availability(product)}
+                  {factLink(product)}
                 </div>
-                {canEdit && (
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="secondary" disabled={busy} onClick={() => startEdit(product)}>
-                      Edit
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      aria-label={`Remove ${product.name}`}
-                      onClick={() => void deleteProduct(product)}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                    </Button>
-                  </div>
-                )}
+                {rowActions(product)}
               </li>
             ))}
           </ul>
-          <div className="hidden overflow-x-auto sm:block">
+
+          <div className="hidden sm:block">
             <table className="w-full border-collapse text-left text-[14px]">
               <thead>
-                <tr className="text-[12px] text-[var(--text-3)]">
-                  <th className="px-4 py-3 font-medium">Product</th>
-                  <th className="px-4 py-3 font-medium">Price</th>
-                  <th className="px-4 py-3 font-medium">Availability</th>
-                  <th className="px-4 py-3 font-medium">Fact</th>
-                  {canEdit && <th className="px-4 py-3 font-medium"><span className="sr-only">Actions</span></th>}
+                <tr className="border-b border-[var(--line)] text-[12px] text-[var(--text-3)]">
+                  <th className="py-2.5 pr-4 font-medium">Product</th>
+                  <th className="py-2.5 pl-4 pr-4 font-medium">Price</th>
+                  <th className="py-2.5 pl-4 pr-4 font-medium">Availability</th>
+                  <th className="py-2.5 pl-4 pr-4 font-medium">Fact</th>
+                  {canEdit && (
+                    <th className="py-2.5 pl-4 text-right font-medium">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {products.map((product) => (
-                  <tr key={product._id} className="align-top">
-                    <td className="px-4 py-3">
+                  <tr key={product._id} className="border-b border-[var(--line)] last:border-0">
+                    <td className="py-4 pr-4">
                       <div className="flex items-center gap-3">
-                        {product.imageUrl ? (
-                          <img
-                            src={product.imageUrl}
-                            alt=""
-                            className="h-10 w-10 shrink-0 rounded-[var(--r-xs)] object-cover"
-                          />
-                        ) : (
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--r-xs)] bg-[var(--bg-surface-2)] text-[12px] font-medium text-[var(--text-3)]">
-                            {product.name.slice(0, 2).toUpperCase()}
-                          </span>
-                        )}
+                        {productThumb(product, "h-10 w-10")}
                         <div className="min-w-0">
-                          <p className="font-medium">{product.name}</p>
+                          <p className="font-medium text-[var(--text-1)]">{product.name}</p>
                           {product.description && (
                             <p className="mt-0.5 max-w-xs text-[12px] leading-5 text-[var(--text-3)]">
                               {product.description}
@@ -404,51 +421,19 @@ export function Catalog() {
                         </div>
                       </div>
                     </td>
-                    <td className="tabular px-4 py-3">{formatNaira(product.priceKobo)}</td>
-                    <td className="px-4 py-3">
-                      <Chip tone={product.available ? "success" : "neutral"}>
-                        {product.available ? "Available" : "Unavailable"}
-                      </Chip>
+                    <td className="tabular whitespace-nowrap py-4 pl-4 pr-4 text-[var(--text-1)]">
+                      {formatNaira(product.priceKobo)}
                     </td>
-                    <td className="px-4 py-3">
-                      {product.factId ? (
-                        <Link
-                          to={`/app/bots/${botId}/knowledge/f/${product.factId}`}
-                          className="inline-flex items-center gap-1 text-[13px] text-[var(--accent)] underline underline-offset-2"
-                        >
-                          <Check size={14} aria-hidden="true" />
-                          Confirmed fact
-                        </Link>
-                      ) : (
-                        <span className="text-[13px] text-[var(--text-3)]">No fact yet</span>
-                      )}
-                    </td>
-                    {canEdit && (
-                      <td className="px-4 py-3">
-                        <div className="flex justify-end gap-2">
-                          <Button size="sm" variant="secondary" disabled={busy} onClick={() => startEdit(product)}>
-                            Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={busy}
-                            aria-label={`Remove ${product.name}`}
-                            onClick={() => void deleteProduct(product)}
-                          >
-                            <Trash2 size={15} aria-hidden="true" />
-                          </Button>
-                        </div>
-                      </td>
-                    )}
+                    <td className="whitespace-nowrap py-4 pl-4 pr-4">{availability(product)}</td>
+                    <td className="whitespace-nowrap py-4 pl-4 pr-4">{factLink(product)}</td>
+                    {canEdit && <td className="py-4 pl-4 text-right">{rowActions(product)}</td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          </>
-        )}
-      </section>
+        </>
+      )}
       {!canEdit && (
         <p className="text-[12px] text-[var(--text-3)]">Ask an admin to change the catalog.</p>
       )}

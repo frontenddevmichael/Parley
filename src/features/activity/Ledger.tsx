@@ -35,7 +35,7 @@ function groupLabel(ts: number): string {
   return "Earlier";
 }
 
-export function Ledger() {
+export function Ledger({ embedded = false }: { embedded?: boolean } = {}) {
   const current = useQuery(api.workspaces.current);
   const workspaceId = current?.workspace._id;
   const bots = useQuery(api.bots.list, workspaceId ? { workspaceId } : "skip");
@@ -115,11 +115,13 @@ export function Ledger() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em]">Ledger</h1>
-        <p className="mt-1 text-[14px] text-[var(--text-2)]">Every change Parley or your team makes to knowledge and settings.</p>
-      </div>
+    <div className="flex flex-col gap-5">
+      {!embedded && (
+        <div>
+          <h1 className="text-[28px] leading-[34px] font-semibold tracking-[-0.02em]">Ledger</h1>
+          <p className="mt-1 text-[14px] text-[var(--text-2)]">Every change Parley or your team makes to knowledge and settings.</p>
+        </div>
+      )}
 
       <Card className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-[12px] font-medium text-[var(--text-2)]">

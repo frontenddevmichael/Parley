@@ -74,6 +74,7 @@ export const members = query({
         email: user?.email ?? null,
         image: user?.image ?? null,
         role: membership.role,
+        joinedAt: membership._creationTime,
         isSelf: membership.userId === userId,
       });
     }

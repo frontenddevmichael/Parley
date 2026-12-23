@@ -16,6 +16,7 @@ export type LeadRow = {
   note?: string;
   firstMessage: string;
   conversationStatus: string;
+  channel?: string;
   createdAt: number;
   syncedToSheetAt?: number;
 };
@@ -68,6 +69,7 @@ export async function collectLeadRows(
       ...(row.note ? { note: row.note } : {}),
       firstMessage,
       conversationStatus: conversation?.status ?? "open",
+      ...(conversation?.channel ? { channel: conversation.channel } : {}),
       createdAt: row._creationTime,
       ...(row.syncedToSheetAt ? { syncedToSheetAt: row.syncedToSheetAt } : {}),
     };

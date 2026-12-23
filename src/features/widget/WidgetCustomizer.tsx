@@ -1,13 +1,22 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
+import { BotPageHeader } from "@/components/BotPageHeader";
 import { Button } from "@/components/ui/Button";
-import { Chip } from "@/components/ui/Chip";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
 import { formatRelative } from "@/lib/format";
-import { ArrowLeft, Check, Copy, MessageSquare, Monitor, Smartphone, Upload, X } from "@/components/icons";
+import { Check, Copy, MessageSquare, Monitor, Smartphone, Upload, X } from "@/components/icons";
+import {
+  FieldLabel,
+  Toggle,
+  chipBase,
+  chipOff,
+  chipOn,
+  lineField,
+  textAction,
+} from "@/features/builder/controls";
 
 const PALETTE = ["#0E8F63", "#1A1C1E", "#B4532A", "#2F5D8A", "#7A4E9E", "#A23B3B"];
 
@@ -107,62 +116,68 @@ export function WidgetCustomizer() {
     }
   };
 
+  const accentColor = safeColor(accent);
+
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            to={`/app/bots/${botId}/knowledge`}
-            aria-label="Back to knowledge"
-            className="flex h-9 w-9 items-center justify-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] text-[var(--text-2)]"
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </Link>
-          <div>
-            <p className="text-[13px] text-[var(--text-3)]">{data.bot.name}</p>
-            <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.015em]">Widget</h1>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Chip tone={isLive ? "accent" : "neutral"}>{isLive ? "Live" : data.bot.status === "paused" ? "Paused" : "Draft"}</Chip>
-          {canEdit && !isLive && (
-            <Button
-              size="sm"
-              disabled={missing.length > 0}
-              title={missing.length > 0 ? missing.join(" ") : undefined}
-              onClick={async () => {
-                try {
-                  await setStatus({ botId: botId as never, status: "live" });
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "Could not go live.");
-                }
-              }}
-            >
-              Go live
-            </Button>
-          )}
-          {canEdit && isLive && (
-            <Button size="sm" variant="secondary" onClick={() => void setStatus({ botId: botId as never, status: "paused" })}>
-              Pause
-            </Button>
-          )}
-        </div>
-      </div>
+    <div className="flex flex-col gap-8">
+      <BotPageHeader
+        botId={botId}
+        botName={data.bot.name}
+        title="Widget"
+        actions={
+          <>
+            <span className="inline-flex items-center gap-1.5 text-[12px] text-[var(--text-2)]">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  isLive ? "bg-[var(--ok)]" : data.bot.status === "paused" ? "bg-[var(--warn)]" : "bg-[var(--text-3)]",
+                )}
+              />
+              {isLive ? "Live" : data.bot.status === "paused" ? "Paused" : "Draft"}
+            </span>
+            {canEdit && !isLive && (
+              <Button
+                size="sm"
+                disabled={missing.length > 0}
+                title={missing.length > 0 ? missing.join(" ") : undefined}
+                onClick={async () => {
+                  try {
+                    await setStatus({ botId: botId as never, status: "live" });
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Could not go live.");
+                  }
+                }}
+              >
+                Go live
+              </Button>
+            )}
+            {canEdit && isLive && (
+              <Button size="sm" variant="secondary" onClick={() => void setStatus({ botId: botId as never, status: "paused" })}>
+                Pause
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {!isLive && (
-        <div className="flex flex-col gap-2 rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3.5 text-[13px] text-[var(--text-2)]">
-          <p className="font-medium text-[var(--text-1)]">Before you go live</p>
+        <div className="flex flex-col gap-2 border-t border-[var(--line)] pt-5">
+          <p className="text-[12px] font-medium text-[var(--text-2)]">Before you go live</p>
           {missing.length === 0 ? (
-            <p className="flex items-center gap-2 text-[var(--text-2)]">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]" aria-hidden="true">
-                <Check size={12} strokeWidth={2.5} />
+            <p className="flex items-center gap-2.5 text-[13px] text-[var(--text-2)]">
+              <span
+                aria-hidden="true"
+                className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ink)] text-[var(--ink-text)]"
+              >
+                <Check size={11} strokeWidth={2.5} />
               </span>
               Everything is ready. Publish when you are.
             </p>
           ) : (
             missing.map((item) => (
-              <p key={item} className="flex items-center gap-2">
-                <span className="h-5 w-5 shrink-0 rounded-full bg-[var(--bg-surface)]" aria-hidden="true" />
+              <p key={item} className="flex items-center gap-2.5 text-[13px] text-[var(--text-2)]">
+                <span aria-hidden="true" className="h-5 w-5 shrink-0 rounded-full bg-[var(--bg-surface-2)]" />
                 {item}
               </p>
             ))
@@ -170,110 +185,129 @@ export function WidgetCustomizer() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_420px]">
-        <section className="flex flex-col gap-5 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-5 shadow-[var(--sh-1)]">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] xl:gap-x-14">
+        <div className="flex min-w-0 flex-col gap-9">
           <div>
-            <p className="text-[14px] font-medium">Accent colour</p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {PALETTE.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={`Use colour ${color}`}
-                  aria-pressed={accent.toLowerCase() === color.toLowerCase()}
-                  disabled={!canEdit}
-                  onClick={() => {
-                    setAccent(color);
-                    setSaved(false);
-                  }}
-                  className={cn(
-                    "h-8 w-8 cursor-pointer rounded-full border-0 shadow-[var(--sh-1)] disabled:cursor-not-allowed",
-                    accent.toLowerCase() === color.toLowerCase() && "shadow-[0_0_0_2px_var(--accent)]",
-                  )}
-                  style={{ background: color }}
-                />
-              ))}
-              <input
-                aria-label="Hex colour"
-                value={accent}
-                disabled={!canEdit}
-                onChange={(e) => {
-                  setAccent(e.target.value);
-                  setSaved(false);
-                }}
-                className="h-9 w-28 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 text-[13px]"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <p className="text-[14px] font-medium">Position</p>
-              <div className="mt-2 flex rounded-full bg-[var(--bg-surface-2)] p-0.5" role="radiogroup" aria-label="Launcher position">
-                {(["left", "right"] as const).map((side) => (
+            <p className="text-[12px] font-medium text-[var(--text-2)]">Accent colour</p>
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-3">
+              {PALETTE.map((color) => {
+                const selected = accent.toLowerCase() === color.toLowerCase();
+                return (
                   <button
-                    key={side}
+                    key={color}
                     type="button"
-                    role="radio"
-                    aria-checked={position === side}
+                    aria-label={`Use colour ${color}`}
+                    aria-pressed={selected}
                     disabled={!canEdit}
                     onClick={() => {
-                      setPosition(side);
+                      setAccent(color);
                       setSaved(false);
                     }}
                     className={cn(
-                      "min-h-[34px] flex-1 cursor-pointer rounded-full border-0 px-3 text-[13px] capitalize disabled:cursor-not-allowed",
-                      position === side ? "bg-[var(--bg-surface)] font-medium shadow-[var(--sh-1)]" : "bg-transparent text-[var(--text-2)]",
+                      "flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 transition-shadow disabled:cursor-not-allowed disabled:opacity-40",
+                      selected && "shadow-[0_0_0_2px_var(--bg-canvas),0_0_0_4px_var(--ink)]",
                     )}
+                    style={{ background: color }}
                   >
-                    {side}
+                    {selected && <Check size={13} strokeWidth={2.5} className="text-white" aria-hidden="true" />}
                   </button>
-                ))}
+                );
+              })}
+              <div className="w-24">
+                <input
+                  aria-label="Hex colour"
+                  value={accent}
+                  disabled={!canEdit}
+                  onChange={(e) => {
+                    setAccent(e.target.value);
+                    setSaved(false);
+                  }}
+                  className={cn(lineField, "tabular h-9 text-[13px] disabled:opacity-50")}
+                />
               </div>
             </div>
-            <label className="flex flex-col gap-1.5 text-[14px] font-medium">
-              Greeting
-              <input
-                value={greeting}
-                disabled={!canEdit}
-                onChange={(e) => {
-                  setGreeting(e.target.value);
-                  setSaved(false);
-                }}
-                className="h-10 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 text-[14px] font-normal"
-              />
-            </label>
           </div>
 
-          <label className="flex items-center gap-2.5 text-[14px]">
-            <input
-              type="checkbox"
-              checked={showSources}
-              disabled={!canEdit}
-              onChange={(e) => {
-                setShowSources(e.target.checked);
-                setSaved(false);
-              }}
-            />
-            <span>
-              Show sources in answers
-              <span className="block text-[12px] text-[var(--text-3)]">Customers see a short list of the facts used.</span>
-            </span>
-          </label>
+          <div>
+            <p className="text-[12px] font-medium text-[var(--text-2)]" id="widget-position-label">
+              Position
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="Launcher position"
+              aria-labelledby="widget-position-label"
+              className="-mx-4 mt-1 inline-flex items-center gap-1"
+            >
+              {(["left", "right"] as const).map((side) => (
+                <button
+                  key={side}
+                  type="button"
+                  role="radio"
+                  aria-checked={position === side}
+                  disabled={!canEdit}
+                  onClick={() => {
+                    setPosition(side);
+                    setSaved(false);
+                  }}
+                  className={cn(
+                    chipBase,
+                    position === side ? chipOn : chipOff,
+                    "capitalize disabled:cursor-not-allowed disabled:opacity-40",
+                  )}
+                >
+                  {side}
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div>
-            <p className="text-[14px] font-medium">Logo</p>
-            <div className="mt-2 flex items-center gap-3">
+            <FieldLabel htmlFor="widget-greeting">Greeting</FieldLabel>
+            <input
+              id="widget-greeting"
+              value={greeting}
+              disabled={!canEdit}
+              onChange={(e) => {
+                setGreeting(e.target.value);
+                setSaved(false);
+              }}
+              placeholder="Hi! How can I help?"
+              className={cn(lineField, "mt-2 h-10 text-[15px] disabled:cursor-not-allowed disabled:opacity-50")}
+            />
+            <p className="mt-2 text-[12px] text-[var(--text-3)]">The first message a customer sees.</p>
+          </div>
+
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[12px] font-medium text-[var(--text-2)]">Show sources in answers</p>
+              <p className="mt-1 text-[12px] leading-4 text-[var(--text-3)]">
+                Customers see a short list of the facts used.
+              </p>
+            </div>
+            <Toggle
+              checked={showSources}
+              disabled={!canEdit}
+              onChange={(next) => {
+                setShowSources(next);
+                setSaved(false);
+              }}
+              label="Show sources in answers"
+            />
+          </div>
+
+          <div>
+            <p className="text-[12px] font-medium text-[var(--text-2)]">Logo</p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-3">
               {data.logoUrl ? (
-                <img src={data.logoUrl} alt="Widget logo" className="h-10 w-10 rounded-[var(--r-sm)] object-cover shadow-[var(--sh-1)]" />
+                <img src={data.logoUrl} alt="Widget logo" className="h-11 w-11 rounded-full object-cover" />
               ) : (
-                <span className="flex h-10 w-10 items-center justify-center rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] text-[12px] text-[var(--text-3)]">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--bg-surface-2)] text-[11px] text-[var(--text-3)]">
                   None
                 </span>
               )}
               {canEdit && (
                 <>
-                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] px-3 text-[13px] font-medium">
+                  <label className={textAction}>
                     <Upload size={14} aria-hidden="true" />
                     {uploading ? "Uploading…" : "Upload logo"}
                     <input
@@ -289,13 +323,13 @@ export function WidgetCustomizer() {
                     />
                   </label>
                   {data.logoUrl && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
+                    <button
+                      type="button"
                       onClick={() => void updateWidget({ botId: botId as never, removeLogo: true })}
+                      className="min-h-[40px] cursor-pointer border-0 bg-transparent px-1 text-[13px] text-[var(--text-2)] transition-colors hover:text-[var(--text-1)]"
                     >
                       Remove
-                    </Button>
+                    </button>
                   )}
                 </>
               )}
@@ -303,12 +337,17 @@ export function WidgetCustomizer() {
           </div>
 
           <div>
-            <p className="text-[14px] font-medium">Allowed domains</p>
-            <p className="text-[13px] text-[var(--text-3)]">The widget only starts on these domains. Required before going live.</p>
+            <p className="text-[12px] font-medium text-[var(--text-2)]">Allowed domains</p>
+            <p className="mb-2 mt-1 text-[12px] leading-4 text-[var(--text-3)]">
+              The widget only starts on these domains. Required before going live.
+            </p>
             {domains.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <div className="mb-3 flex flex-wrap gap-1.5">
                 {domains.map((domain) => (
-                  <span key={domain} className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface-2)] px-2.5 py-1 text-[13px]">
+                  <span
+                    key={domain}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-surface-2)] py-1 pl-3 pr-1.5 text-[12px] text-[var(--text-1)]"
+                  >
                     {domain}
                     {canEdit && (
                       <button
@@ -318,9 +357,9 @@ export function WidgetCustomizer() {
                           setDomains((list) => list.filter((d) => d !== domain));
                           setSaved(false);
                         }}
-                        className="cursor-pointer border-0 bg-transparent p-0 text-[var(--text-3)]"
+                        className="flex h-5 w-5 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-[var(--text-3)] transition-colors hover:text-[var(--text-1)]"
                       >
-                        <X size={12} aria-hidden="true" />
+                        <X size={11} aria-hidden="true" />
                       </button>
                     )}
                   </span>
@@ -328,7 +367,7 @@ export function WidgetCustomizer() {
               </div>
             )}
             {canEdit && (
-              <div className="mt-2 flex gap-2">
+              <div className="flex items-center gap-3">
                 <input
                   aria-label="Allowed domain"
                   value={domainDraft}
@@ -340,11 +379,11 @@ export function WidgetCustomizer() {
                     }
                   }}
                   placeholder="yourshop.ng"
-                  className="h-10 flex-1 rounded-[var(--r-sm)] border-0 bg-[var(--bg-surface-2)] px-3 text-[14px]"
+                  className={cn(lineField, "h-10 min-w-0 flex-1 text-[15px]")}
                 />
-                <Button size="sm" variant="secondary" disabled={!domainDraft.trim()} onClick={addDomain}>
+                <button type="button" disabled={!domainDraft.trim()} onClick={addDomain} className={textAction}>
                   Add
-                </Button>
+                </button>
               </div>
             )}
           </div>
@@ -353,7 +392,7 @@ export function WidgetCustomizer() {
             <Button disabled={!canEdit || saving} onClick={() => void save()}>
               {saving ? "Saving…" : "Save changes"}
             </Button>
-            {saved && <span className="text-[13px] text-[var(--accent)]">Saved</span>}
+            {saved && <span className="text-[13px] text-[var(--ok)]">Saved</span>}
             {!canEdit && <span className="text-[13px] text-[var(--text-3)]">Viewers can read only.</span>}
             {error && (
               <span role="alert" className="text-[13px] font-medium text-[var(--danger)]">
@@ -361,82 +400,126 @@ export function WidgetCustomizer() {
               </span>
             )}
           </div>
-        </section>
+        </div>
 
-        <div className="flex flex-col gap-4">
-          <section className="rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold">Preview</h2>
-              <div className="flex rounded-full bg-[var(--bg-surface-2)] p-0.5">
-                <button
-                  type="button"
-                  aria-label="Desktop preview"
-                  aria-pressed={device === "desktop"}
-                  onClick={() => setDevice("desktop")}
-                  className={cn("flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0", device === "desktop" ? "bg-[var(--bg-surface)] text-[var(--text-1)] shadow-[var(--sh-1)]" : "bg-transparent text-[var(--text-3)]")}
-                >
-                  <Monitor size={15} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Phone preview"
-                  aria-pressed={device === "phone"}
-                  onClick={() => setDevice("phone")}
-                  className={cn("flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0", device === "phone" ? "bg-[var(--bg-surface)] text-[var(--text-1)] shadow-[var(--sh-1)]" : "bg-transparent text-[var(--text-3)]")}
-                >
-                  <Smartphone size={15} aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-            <div className="mt-3 flex justify-center rounded-[var(--r-md)] bg-[var(--bg-sunken)] p-3">
-              <div
-                className={cn(
-                  "relative overflow-hidden rounded-[var(--r-md)] bg-[var(--bg-canvas)] shadow-[var(--sh-1)]",
-                  device === "desktop" ? "h-[340px] w-full" : "h-[360px] w-[190px]",
-                )}
-              >
-                <div className="absolute inset-x-4 top-4 flex flex-col gap-2">
-                  <div className="h-2.5 w-24 rounded-full bg-[var(--bg-surface-2)]" />
-                  <div className="h-2 w-32 rounded-full bg-[var(--bg-surface-2)]" />
+        <div className="flex min-w-0 flex-col gap-8">
+          <section className="relative lg:sticky lg:top-24">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-4 top-2 rounded-full blur-3xl"
+              style={{
+                background: `radial-gradient(58% 52% at 62% 36%, color-mix(in srgb, ${accentColor} 45%, transparent), transparent 72%)`,
+              }}
+            />
+            <div className="relative">
+              <div className="mb-3 flex items-center justify-between gap-3 px-1">
+                <h2 className="text-[12px] font-medium text-[var(--text-2)]">Preview</h2>
+                <div className="flex items-center gap-1" role="group" aria-label="Preview size">
+                  <button
+                    type="button"
+                    aria-label="Desktop preview"
+                    aria-pressed={device === "desktop"}
+                    onClick={() => setDevice("desktop")}
+                    className={cn(
+                      "flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 transition-colors",
+                      device === "desktop"
+                        ? "bg-[var(--ink)] text-[var(--ink-text)]"
+                        : "bg-transparent text-[var(--text-3)] hover:text-[var(--text-1)]",
+                    )}
+                  >
+                    <Monitor size={15} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Phone preview"
+                    aria-pressed={device === "phone"}
+                    onClick={() => setDevice("phone")}
+                    className={cn(
+                      "flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-0 transition-colors",
+                      device === "phone"
+                        ? "bg-[var(--ink)] text-[var(--ink-text)]"
+                        : "bg-transparent text-[var(--text-3)] hover:text-[var(--text-1)]",
+                    )}
+                  >
+                    <Smartphone size={15} aria-hidden="true" />
+                  </button>
                 </div>
-                <div className={cn("absolute bottom-14 max-w-[230px] flex-col overflow-hidden rounded-[var(--r-lg)] bg-[var(--bg-surface)] shadow-[var(--sh-2)]", previewOpen ? "flex" : "hidden", position === "right" ? "right-3 items-end" : "left-3 items-start")}>
-                  <div className="flex w-full items-center gap-2 px-3 py-2.5 text-white" style={{ background: safeColor(accent) }}>
-                    {data.logoUrl && <img src={data.logoUrl} alt="" className="h-5 w-5 rounded-[var(--r-xs)] object-cover" />}
-                    <span className="text-[12px] font-semibold">{data.bot.name}</span>
-                  </div>
-                  <div className="flex flex-col gap-2 bg-[var(--bg-surface-2)] p-3">
-                    <p className="max-w-[170px] rounded-[var(--r-sm)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12px] leading-4">
-                      {greeting || "Hi! How can I help?"}
-                    </p>
-                    <p className="max-w-[170px] rounded-[var(--r-sm)] px-2.5 py-1.5 text-[12px] leading-4 text-white" style={{ background: safeColor(accent) }}>
-                      Ask me about delivery or prices.
-                    </p>
-                  </div>
-                  <div className="flex w-full items-center gap-1.5 p-2">
-                    <span className="h-7 flex-1 rounded-[var(--r-sm)] bg-[var(--bg-surface-2)]" />
-                    <span className="h-7 w-7 rounded-[var(--r-sm)]" style={{ background: safeColor(accent) }} />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPreviewOpen((value) => !value)}
-                  aria-label={previewOpen ? "Close widget preview" : "Open widget preview"}
-                  aria-pressed={previewOpen}
-                  className="absolute bottom-3 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 text-white shadow-[var(--sh-2)]"
-                  style={{ background: safeColor(accent), [position]: 12 }}
-                >
-                  {previewOpen ? <X size={14} aria-hidden="true" /> : <MessageSquare size={15} aria-hidden="true" />}
-                </button>
               </div>
+
+              <div className="flex justify-center overflow-hidden rounded-[26px] bg-[var(--bg-surface)] shadow-[var(--sh-stage)] ring-1 ring-[var(--line)]">
+                <div
+                  className={cn(
+                    "relative overflow-hidden bg-[var(--bg-canvas)]",
+                    device === "desktop" ? "h-[340px] w-full" : "h-[380px] w-[200px]",
+                  )}
+                >
+                  <div className="absolute inset-x-4 top-4 flex flex-col gap-2">
+                    <div className="h-2.5 w-24 rounded-full bg-[var(--bg-surface-2)]" />
+                    <div className="h-2 w-32 rounded-full bg-[var(--bg-surface-2)]" />
+                  </div>
+                  <div
+                    className={cn(
+                      "absolute bottom-14 max-w-[230px] flex-col overflow-hidden rounded-[18px] bg-[var(--bg-surface)] shadow-[var(--sh-dock)]",
+                      previewOpen ? "flex" : "hidden",
+                      position === "right" ? "right-3 items-end" : "left-3 items-start",
+                    )}
+                  >
+                    <div className="flex w-full items-center gap-2 px-3 py-2.5 text-white" style={{ background: accentColor }}>
+                      {data.logoUrl ? (
+                        <img src={data.logoUrl} alt="" className="h-5 w-5 rounded-full object-cover" />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          className="flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-[9px] font-medium"
+                        >
+                          {data.bot.name.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <span className="text-[12px] font-medium">{data.bot.name}</span>
+                    </div>
+                    <div className="flex w-full flex-col gap-2 p-3">
+                      <p className="max-w-[170px] self-start rounded-[14px] rounded-bl-[4px] bg-[var(--bg-surface-2)] px-2.5 py-1.5 text-[12px] leading-4 text-[var(--text-1)]">
+                        {greeting || "Hi! How can I help?"}
+                      </p>
+                      <p
+                        className="max-w-[170px] self-end rounded-[14px] rounded-br-[4px] px-2.5 py-1.5 text-[12px] leading-4 text-white"
+                        style={{ background: accentColor }}
+                      >
+                        Ask me about delivery or prices.
+                      </p>
+                    </div>
+                    <div className="flex w-full items-center gap-1.5 p-2">
+                      <span className="h-7 flex-1 rounded-full bg-[var(--bg-surface-2)]" />
+                      <span className="h-7 w-7 rounded-full" style={{ background: accentColor }} />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewOpen((value) => !value)}
+                    aria-label={previewOpen ? "Close widget preview" : "Open widget preview"}
+                    aria-pressed={previewOpen}
+                    className="absolute bottom-3 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-0 text-white shadow-[var(--sh-dock)]"
+                    style={{ background: accentColor, [position]: 12 }}
+                  >
+                    {previewOpen ? <X size={14} aria-hidden="true" /> : <MessageSquare size={15} aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
+              <p className="mt-2 px-1 text-[11px] text-[var(--text-3)]">
+                Tap the bubble to open or close the preview.
+              </p>
             </div>
-            <p className="mt-2 text-center text-[11px] text-[var(--text-3)]">Tap the bubble to open or close the preview.</p>
           </section>
 
-          <section className="flex flex-col gap-2 rounded-[var(--r-lg)] bg-[var(--bg-surface)] p-4 shadow-[var(--sh-1)]">
-            <h2 className="text-[15px] font-semibold">Install</h2>
-            <p className="text-[13px] text-[var(--text-2)]">Paste this before the closing body tag on your site.</p>
-            <code className="block break-all rounded-[var(--r-sm)] bg-[var(--bg-surface-2)] p-3 text-[12px] leading-5">{snippet}</code>
-            <div className="flex flex-wrap items-center gap-2">
+          <section className="flex flex-col gap-3 border-t border-[var(--line)] pt-6">
+            <h2 className="text-[12px] font-medium text-[var(--text-2)]">Install</h2>
+            <p className="text-[13px] text-[var(--text-2)]">
+              Paste this before the closing body tag on your site.
+            </p>
+            <code className="block overflow-x-auto whitespace-pre rounded-[var(--r-md)] bg-[var(--bg-surface-2)] p-3 text-[12px] leading-5 text-[var(--text-1)]">
+              {snippet}
+            </code>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <Button
                 size="sm"
                 variant="secondary"
@@ -453,21 +536,22 @@ export function WidgetCustomizer() {
                 {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                 {copied ? "Copied" : "Copy"}
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => setCheckedAt(Date.now())}>
+              <button type="button" onClick={() => setCheckedAt(Date.now())} className={textAction}>
                 Check installation
-              </Button>
+              </button>
             </div>
-            <p className="text-[13px] text-[var(--text-2)]">
+            <p className="text-[13px] leading-5 text-[var(--text-2)]">
               {data.bot.widget.lastSeenAt ? (
                 <>
-                  Seen on {data.bot.widget.lastSeenDomain ?? "your site"} {formatRelative(data.bot.widget.lastSeenAt)}
+                  Seen on {data.bot.widget.lastSeenDomain ?? "your site"}{" "}
+                  {formatRelative(data.bot.widget.lastSeenAt)}
                 </>
               ) : (
                 "Not detected yet. Install the snippet, then open your site."
               )}
             </p>
             {checkedAt && (
-              <p className="text-[12px] text-[var(--text-3)]">
+              <p className="text-[12px] leading-5 text-[var(--text-3)]">
                 {data.bot.widget.lastSeenAt
                   ? "The widget has sent a signal from your site."
                   : "No signal yet. Load a page with the snippet and reload this check."}

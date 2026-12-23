@@ -155,6 +155,16 @@ try {
   await page.screenshot({ path: `${OUT}/08-motion-mid.png` });
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${OUT}/09-motion-final.png` });
+
+  // Ledger opens as a dialog from the notifications popover.
+  await page.getByRole("button", { name: /Notifications/ }).click();
+  await page.waitForTimeout(600);
+  await page.getByRole("button", { name: "View all activity" }).click();
+  await page.waitForTimeout(1400);
+  await page.screenshot({ path: `${OUT}/11-ledger-dialog.png` });
+  console.log("ledger dialog visible:", await page.getByRole("dialog", { name: "Activity ledger" }).isVisible());
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
   if (errors.length) console.log("console errors:", errors.slice(0, 5));
 } catch (error) {
   const page = (await browser.contexts()[0]?.pages())?.[0];
